@@ -1,0 +1,92 @@
+{
+  "compilerOptions": {
+    /* =========================
+       Runtime & Module System
+    ========================= */
+
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023"],
+
+    /* =========================
+       Output
+    ========================= */
+
+    "outDir": "./dist",
+    "sourceMap": true,
+    "declaration": true,
+    "removeComments": true,
+
+    /* =========================
+       Decorators (NestJS)
+    ========================= */
+
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+
+    /* =========================
+       Interop
+    ========================= */
+
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+
+    /* =========================
+       Strictness
+    ========================= */
+
+    "strict": true,
+    "strictNullChecks": true,
+    "noImplicitOverride": true,
+    "forceConsistentCasingInFileNames": true,
+    "noFallthroughCasesInSwitch": true,
+
+    /* =========================
+       Safety & Cleanliness
+    ========================= */
+
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": false,
+
+    /* =========================
+       Build Performance
+    ========================= */
+
+    "incremental": true,
+    "tsBuildInfoFile": "./dist/.tsbuildinfo",
+
+    /* =========================
+       Base Paths
+    ========================= */
+
+    "baseUrl": "./",
+    "ignoreDeprecations": "5.0",
+    "paths": {
+      "@": ["src/*"],
+      "@Database/*": ["src/database/*"],
+      "@Modules/*": ["src/modules/*"],
+      "@Shared/*": ["src/shared/*"],
+      "@Config/*": ["src/config/*"]
+    },
+
+    /* =========================
+       NestJS Compatibility
+    ========================= */
+
+    "resolveJsonModule": true,
+
+    /* =========================
+       Debugging
+    ========================= */
+
+    "pretty": true
+  },
+
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/*.spec.ts"
+  ]
+}

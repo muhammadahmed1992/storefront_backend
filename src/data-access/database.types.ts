@@ -3,21 +3,11 @@
  * Please do not edit it manually.
  */
 
-import type { ColumnType } from 'kysely';
+import type { ColumnType } from "kysely";
 
-export type AttributeDataType =
-  | 'boolean'
-  | 'date'
-  | 'decimal'
-  | 'multiselect'
-  | 'number'
-  | 'select'
-  | 'string';
-
-export type Generated<T> =
-  T extends ColumnType<infer S, infer I, infer U>
-    ? ColumnType<S, I | undefined, U>
-    : ColumnType<T, T | undefined, T>;
+export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
+  ? ColumnType<S, I | undefined, U>
+  : ColumnType<T, T | undefined, T>;
 
 export type Json = JsonValue;
 
@@ -44,12 +34,14 @@ export interface Addresses {
   postal_code: string | null;
   state: string | null;
   street: string | null;
+  tenant_id: number;
   updated_at: Generated<Timestamp | null>;
   user_id: number;
 }
 
 export interface AppSettings {
   key: string;
+  tenant_id: number;
   updated_at: Generated<Timestamp>;
   value_json: Generated<Json>;
 }
@@ -57,7 +49,7 @@ export interface AppSettings {
 export interface AttributeTypes {
   category_id: number | null;
   created_at: Generated<Timestamp | null>;
-  data_type: AttributeDataType;
+  data_type: string;
   display_name: string;
   id: Generated<number>;
   is_filterable: Generated<boolean | null>;
@@ -65,6 +57,7 @@ export interface AttributeTypes {
   max_length: number | null;
   min_length: number | null;
   name: string;
+  tenant_id: number;
 }
 
 export interface AttributeValues {
@@ -73,6 +66,7 @@ export interface AttributeValues {
   display_name: string | null;
   display_order: number | null;
   id: Generated<number>;
+  tenant_id: number;
   value: string;
 }
 
@@ -84,6 +78,7 @@ export interface Brands {
   logo_url: string | null;
   name: string;
   slug: string | null;
+  tenant_id: number;
 }
 
 export interface CartItems {
@@ -91,6 +86,7 @@ export interface CartItems {
   id: Generated<number>;
   product_id: number;
   quantity: Generated<number>;
+  tenant_id: number;
   updated_at: Generated<Timestamp | null>;
   user_id: number;
   variant_id: number | null;
@@ -107,6 +103,7 @@ export interface Categories {
   name: string;
   parent_id: number | null;
   slug: string | null;
+  tenant_id: number;
   updated_at: Generated<Timestamp | null>;
 }
 
@@ -114,6 +111,7 @@ export interface CategoryBrands {
   brand_id: number;
   category_id: number;
   created_at: Generated<Timestamp | null>;
+  tenant_id: number;
 }
 
 export interface Currency {
@@ -130,6 +128,7 @@ export interface Ingredients {
   id: Generated<number>;
   name: string;
   slug: string | null;
+  tenant_id: number;
 }
 
 export interface OauthProviders {
@@ -166,6 +165,7 @@ export interface Orders {
   order_number: string;
   shipped_at: Timestamp | null;
   status_id: Generated<number | null>;
+  tenant_id: number;
   total_amount: Numeric;
   updated_at: Generated<Timestamp | null>;
   user_id: number;
@@ -210,6 +210,7 @@ export interface Products {
   show_mrp: Generated<boolean>;
   sku: string | null;
   slug: string | null;
+  tenant_id: number;
   updated_at: Generated<Timestamp | null>;
 }
 
@@ -232,15 +233,10 @@ export interface ProductVariants {
   id: Generated<number>;
   is_active: Generated<boolean | null>;
   product_id: number;
-  /**
-   * Customer selling price exposed in APIs and UI.
-   */
   selling_price: Numeric;
   sku: string;
   stock_quantity: Generated<number | null>;
-  /**
-   * Internal trade/distributor price; not intended for public UI exposure.
-   */
+  tenant_id: number;
   trade_price: Numeric | null;
 }
 
@@ -253,6 +249,7 @@ export interface PromoCodes {
   is_active: Generated<boolean | null>;
   max_uses: number | null;
   min_order_amount: Generated<Numeric | null>;
+  tenant_id: number;
   used_count: Generated<number | null>;
   valid_from: Timestamp | null;
   valid_until: Timestamp | null;
@@ -287,6 +284,7 @@ export interface Users {
   password_hash: string | null;
   phone: string | null;
   role_id: Generated<number>;
+  tenant_id: number;
   updated_at: Generated<Timestamp | null>;
 }
 

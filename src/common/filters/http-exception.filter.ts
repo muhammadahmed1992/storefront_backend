@@ -6,6 +6,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Response } from 'express';
+import { AppException } from '../exceptions/app.exception';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -13,28 +14,28 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
 
-    // Determine status code
-    const statusCode =
-      exception instanceof HttpException
-        ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
-
-    // Extract message and handle validation array errors
+    let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
     let userMessage = 'An unexpected error occurred.';
-    let validationMessages: string[] | null = null;
+    let validationDetails: any = null;
 
-    if (exception instanceof HttpException) {
+    // 1. Handle our custom application exceptions
+    if (exception instanceof AppException) {
+      statusCode = exception.getStatus();
+      userMessage = exception.message;
+      validationDetails = exception.validationObject; // Catches rate limiter details, specific codes, etc.
+    } 
+    // 2. Handle built-in NestJS HttpExceptions (like 404 routing or basic Throttler exceptions)
+    else if (exception instanceof HttpException) {
+      statusCode = exception.getStatus();
       const resResponse = exception.getResponse();
 
       if (typeof resResponse === 'string') {
         userMessage = resResponse;
       } else if (typeof resResponse === 'object' && resResponse !== null) {
         const msg = (resResponse as any).message;
-        
         if (Array.isArray(msg)) {
-          // This catches class-validator validation array messages
           userMessage = 'Validation failed for the requested fields.';
-          validationMessages = msg;
+          validationDetails = msg;
         } else if (typeof msg === 'string') {
           userMessage = msg;
         }
@@ -43,14 +44,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
       userMessage = exception.message;
     }
 
-    // Return the response structured exactly to match your API contract
+    // Return the response perfectly following your contract
     response.status(statusCode).json({
       statusCode,
       message: userMessage,
-      data: {}, // Always an empty object on failure
+      data: {},
       meta: {
         page: null,
-        validationObject: validationMessages, // Array of strings populated during validation failures
+        validationObject: validationDetails, // Appends your custom codes or field arrays here
       },
     });
   }

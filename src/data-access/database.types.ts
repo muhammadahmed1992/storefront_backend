@@ -324,7 +324,6 @@ export interface Users {
   password_hash: string | null;
   phone: string | null;
   role_id: Generated<number>;
-  tenant_id: number;
   updated_at: Generated<Timestamp | null>;
 }
 

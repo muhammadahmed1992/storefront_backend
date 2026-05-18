@@ -5,6 +5,9 @@ import { DataAccessModule } from './data-access/data-access.module';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from '@Auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { CategoriesModule } from './modules/categories/categories.module';
+import { BrandsModule } from './modules/brands/brands.module';
+import { AttributesModule } from './modules/attributes/attributes.module';
 import { validate } from './config/env.validation';
 
 @Module({
@@ -18,6 +21,9 @@ import { validate } from './config/env.validation';
     DataAccessModule,
     AuthModule,
     HealthModule,
+    CategoriesModule,
+    BrandsModule,
+    AttributesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

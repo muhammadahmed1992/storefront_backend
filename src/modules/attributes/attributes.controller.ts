@@ -18,19 +18,23 @@ import { UpdateAttributeValueDto } from './dto/update-attribute-value.dto';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
 
+/**
+ * Unified Attributes Controller
+ * Handles both standard REST routes and frontend-compatible routes
+ */
 @ApiTags('Attributes')
 @ApiHeader({
   name: 'X-Tenant-ID',
   description: 'Tenant identifier',
   required: true,
 })
-@Controller('attributes')
+@Controller()
 export class AttributesController {
   constructor(private readonly attributesService: AttributesService) {}
 
-  // ==================== ATTRIBUTE TYPES ====================
+  // ==================== ATTRIBUTE TYPES (Standard Routes) ====================
 
-  @Post('types')
+  @Post('attributes/types')
   @ApiOperation({ summary: 'Create a new attribute type' })
   @ApiResponse({ status: 201, description: 'Attribute type created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request - duplicate name' })
@@ -41,7 +45,7 @@ export class AttributesController {
     return await this.attributesService.createAttributeType(tenant.id, dto);
   }
 
-  @Get('types')
+  @Get('attributes/types')
   @ApiOperation({ summary: 'Get all attribute types' })
   @ApiQuery({ name: 'categoryId', required: false, type: Number })
   @ApiResponse({ status: 200, description: 'List of attribute types' })
@@ -52,7 +56,7 @@ export class AttributesController {
     return await this.attributesService.findAllAttributeTypes(tenant.id, categoryId);
   }
 
-  @Get('types/:id')
+  @Get('attributes/types/:id')
   @ApiOperation({ summary: 'Get attribute type by ID' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute type found' })
@@ -64,7 +68,7 @@ export class AttributesController {
     return await this.attributesService.findAttributeTypeById(tenant.id, id);
   }
 
-  @Put('types/:id')
+  @Put('attributes/types/:id')
   @ApiOperation({ summary: 'Update attribute type' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute type updated successfully' })
@@ -77,7 +81,7 @@ export class AttributesController {
     return await this.attributesService.updateAttributeType(tenant.id, id, dto);
   }
 
-  @Delete('types/:id')
+  @Delete('attributes/types/:id')
   @ApiOperation({ summary: 'Delete attribute type' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute type deleted successfully' })
@@ -89,9 +93,9 @@ export class AttributesController {
     return await this.attributesService.deleteAttributeType(tenant.id, id);
   }
 
-  // ==================== ATTRIBUTE VALUES ====================
+  // ==================== ATTRIBUTE VALUES (Standard Routes) ====================
 
-  @Post('values')
+  @Post('attributes/values')
   @ApiOperation({ summary: 'Create a new attribute value' })
   @ApiResponse({ status: 201, description: 'Attribute value created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request - duplicate value' })
@@ -102,7 +106,7 @@ export class AttributesController {
     return await this.attributesService.createAttributeValue(tenant.id, dto);
   }
 
-  @Get('values')
+  @Get('attributes/values')
   @ApiOperation({ summary: 'Get all attribute values' })
   @ApiQuery({ name: 'attributeTypeId', required: false, type: Number })
   @ApiResponse({ status: 200, description: 'List of attribute values' })
@@ -113,7 +117,7 @@ export class AttributesController {
     return await this.attributesService.findAllAttributeValues(tenant.id, attributeTypeId);
   }
 
-  @Get('values/:id')
+  @Get('attributes/values/:id')
   @ApiOperation({ summary: 'Get attribute value by ID' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute value found' })
@@ -125,7 +129,7 @@ export class AttributesController {
     return await this.attributesService.findAttributeValueById(tenant.id, id);
   }
 
-  @Put('values/:id')
+  @Put('attributes/values/:id')
   @ApiOperation({ summary: 'Update attribute value' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute value updated successfully' })
@@ -138,7 +142,7 @@ export class AttributesController {
     return await this.attributesService.updateAttributeValue(tenant.id, id, dto);
   }
 
-  @Delete('values/:id')
+  @Delete('attributes/values/:id')
   @ApiOperation({ summary: 'Delete attribute value' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute value deleted successfully' })
@@ -150,7 +154,7 @@ export class AttributesController {
     return await this.attributesService.deleteAttributeValue(tenant.id, id);
   }
 
-  @Get('types/:id/values')
+  @Get('attributes/types/:id/values')
   @ApiOperation({ summary: 'Get all values for a specific attribute type' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'List of attribute values for the type' })
@@ -160,5 +164,121 @@ export class AttributesController {
     @Param('id', ParseIntPipe) id: number,
   ) {
     return await this.attributesService.findAttributeValuesByTypeId(tenant.id, id);
+  }
+
+  // ==================== FRONTEND-COMPATIBLE ROUTES ====================
+
+  @Get('attributeTypes')
+  @ApiOperation({ summary: 'Get all attribute types (frontend route)' })
+  @ApiResponse({ status: 200, description: 'List of attribute types' })
+  async listAttributeTypes(@GetTenant() tenant: TenantContext) {
+    return await this.attributesService.findAllAttributeTypes(tenant.id);
+  }
+
+  @Get('attributeTypes/:id')
+  @ApiOperation({ summary: 'Get attribute type by ID (frontend route)' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiResponse({ status: 200, description: 'Attribute type found' })
+  async getAttributeType(
+    @GetTenant() tenant: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return await this.attributesService.findAttributeTypeById(tenant.id, id);
+  }
+
+  @Post('attributeTypes')
+  @ApiOperation({ summary: 'Create attribute type (frontend route)' })
+  @ApiResponse({ status: 201, description: 'Attribute type created' })
+  async createAttributeTypeFrontend(
+    @GetTenant() tenant: TenantContext,
+    @Body() dto: CreateAttributeTypeDto,
+  ) {
+    return await this.attributesService.createAttributeType(tenant.id, dto);
+  }
+
+  @Put('attributeTypes/:id')
+  @ApiOperation({ summary: 'Update attribute type (frontend route)' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiResponse({ status: 200, description: 'Attribute type updated' })
+  async updateAttributeTypeFrontend(
+    @GetTenant() tenant: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateAttributeTypeDto,
+  ) {
+    return await this.attributesService.updateAttributeType(tenant.id, id, dto);
+  }
+
+  @Delete('attributeTypes/:id')
+  @ApiOperation({ summary: 'Delete attribute type (frontend route)' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiResponse({ status: 200, description: 'Attribute type deleted' })
+  async deleteAttributeTypeFrontend(
+    @GetTenant() tenant: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return await this.attributesService.deleteAttributeType(tenant.id, id);
+  }
+
+  @Get('attribute-values/by-attribute/:attributeTypeId')
+  @ApiOperation({ summary: 'Get all values for an attribute type (frontend route)' })
+  @ApiParam({ name: 'attributeTypeId', type: Number })
+  @ApiResponse({ status: 200, description: 'List of attribute values' })
+  async listValuesByAttribute(
+    @GetTenant() tenant: TenantContext,
+    @Param('attributeTypeId', ParseIntPipe) attributeTypeId: number,
+  ) {
+    return await this.attributesService.findAttributeValuesByTypeId(tenant.id, attributeTypeId);
+  }
+
+  @Put('attribute-values/by-attribute/:attributeTypeId')
+  @ApiOperation({ summary: 'Replace all values for an attribute type (frontend route)' })
+  @ApiParam({ name: 'attributeTypeId', type: Number })
+  @ApiResponse({ status: 200, description: 'Values updated successfully' })
+  async saveValuesByAttribute(
+    @GetTenant() tenant: TenantContext,
+    @Param('attributeTypeId', ParseIntPipe) attributeTypeId: number,
+    @Body() body: { values: Array<{ value: string; displayName?: string; displayOrder?: number }> },
+  ) {
+    // Delete existing values
+    const existing = await this.attributesService.findAttributeValuesByTypeId(tenant.id, attributeTypeId);
+    for (const val of existing) {
+      await this.attributesService.deleteAttributeValue(tenant.id, val.id);
+    }
+
+    // Create new values
+    const created = [];
+    for (const val of body.values) {
+      const dto: CreateAttributeValueDto = {
+        attribute_type_id: attributeTypeId,
+        value: val.value,
+        display_name: val.displayName,
+        display_order: val.displayOrder,
+      };
+      const result = await this.attributesService.createAttributeValue(tenant.id, dto);
+      created.push(result);
+    }
+
+    return created;
+  }
+
+  @Post('attribute-values')
+  @ApiOperation({ summary: 'Create a single attribute value (frontend route)' })
+  @ApiResponse({ status: 201, description: 'Attribute value created' })
+  async createAttributeValueFrontend(
+    @GetTenant() tenant: TenantContext,
+    @Body() dto: CreateAttributeValueDto,
+  ) {
+    return await this.attributesService.createAttributeValue(tenant.id, dto);
+  }
+
+  @Delete('attribute-values/:id')
+  @ApiOperation({ summary: 'Delete attribute value (frontend route)' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiResponse({ status: 200, description: 'Attribute value deleted' })
+  async deleteAttributeValueFrontend(
+    @GetTenant() tenant: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return await this.attributesService.deleteAttributeValue(tenant.id, id);
   }
 }

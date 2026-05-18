@@ -11,6 +11,7 @@
     "db:codegen": "cross-env DATABASE_URL=postgres://tempux_user:abc@123@localhost:5432/pharmaceris_db kysely-codegen --out-file src/data-access/database.types.ts",
     "db:migrate": "cross-env DATABASE_URL=postgres://tempux_user:abc@123@localhost:5432/pharmaceris_db ts-node src/database/migrate-cli.ts",
     "db:sync": "npm run db:migrate && npm run db:codegen",
+    "db:validate": "cross-env DATABASE_URL=postgres://tempux_user:abc@123@localhost:5432/pharmaceris_db ts-node src/database/validate-tenant-schema.ts",
     "start": "nest start",
     "dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",

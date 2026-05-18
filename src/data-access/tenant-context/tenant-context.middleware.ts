@@ -1,76 +1,52 @@
-import { Injectable, NestMiddleware, Inject, NotFoundException } from '@nestjs/common';
+// src/database/tenant-context/tenant-context.middleware.ts
+import { Injectable, NestMiddleware, NotFoundException, Inject } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
-import { JwtService } from '@nestjs/jwt';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '../database.constants';
-import { DB, Tenant } from '../database.interface'; // 💡 Tenant helper ko import karein
-import { tenantLocalStorage } from './tenant-context';
+import { DB } from '../database.types';
 
 @Injectable()
 export class TenantContextMiddleware implements NestMiddleware {
+  // Inject the Kysely instance using your defined token constant
   constructor(
-    @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
-    private readonly jwtService: JwtService,
+    @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>
   ) {}
 
   async use(req: Request, res: Response, next: NextFunction) {
-    // 💡 Typing Fix: Isko Tenant type dein kyunki DB se direct row aa rahi hai
-    let tenantRecord: Tenant | undefined = undefined;
-
-    // STRATEGY A: Parse Back-Office Admin Session Token from cookies
-    const cookies = (req as unknown as { cookies?: Record<string, string> }).cookies;
-    const token = cookies?.['admin_auth_token'];
-
-    if (token) {
-      try {
-        const decoded = this.jwtService.verify<{ tenantId?: number | string }>(token, {
-          secret: process.env.JWT_SECRET,
-        });
-
-        if (decoded?.tenantId !== undefined) {
-          const tenantId = Number(decoded.tenantId);
-          // 💡 Kisi casting ki zaroorat nahi, Kysely ab automatic type handle karega
-          tenantRecord = await this.db
-            .selectFrom('tenants')
-            .selectAll()
-            .where('id', '=', tenantId)
-            .where('is_active', '=', true)
-            .executeTakeFirst();
-        }
-      } catch {
-        // fall through to Strategy B if token is invalid or expired
-      }
+    // 1. Resolve host domain (ideal for SSR/ISR fetches) or fall back to custom header
+    const rawHost = req.headers['x-tenant-domain'] || req.headers.host;
+    
+    if (!rawHost) {
+      throw new NotFoundException('Unable to resolve storefront tenant domain identifier.');
     }
 
-    // STRATEGY B: Resolve tenant via inbound host domain
-    if (!tenantRecord) {
-      const rawHost = String(req.headers.host || '');
-      const domainIdentifier = rawHost.split(':')[0].toLowerCase();
+    // Clean up host if it includes a port designation (e.g., store1.localhost:3000 -> store1.localhost)
+    const domainIdentifier = (rawHost as string).split(':')[0].toLowerCase();
 
-      tenantRecord = await this.db
-        .selectFrom('tenants')
-        .selectAll()
-        .where('domain_identifier', '=', domainIdentifier)
-        .where('is_active', '=', true)
-        .executeTakeFirst();
+    // 2. Fetch the corresponding tenant using the clean Kysely API wrapper
+    const tenant = await this.db
+      .selectFrom('tenants')
+      .select(['id', 'name', 'domain_identifier', 'storage_key', 'is_active'])
+      .where('domain_identifier', '=', domainIdentifier)
+      .executeTakeFirst();
+
+    // 3. Structural Enforcement
+    if (!tenant) {
+      throw new NotFoundException(`Storefront tenant domain "${domainIdentifier}" is not registered.`);
     }
 
-    if (!tenantRecord) {
-      throw new NotFoundException(
-        'Multi-Tenancy Isolation Error: No active configuration matches the current context.',
-      );
+    if (!tenant.is_active) {
+      throw new NotFoundException(`The storefront tenant space "${domainIdentifier}" is temporarily deactivated.`);
     }
 
-    tenantLocalStorage.run(
-      {
-        id: Number(tenantRecord.id),
-        domainIdentifier: tenantRecord.domain_identifier,
-        storageKey: tenantRecord.storage_key,
-        featureFlags: tenantRecord.feature_flags, // database.interface.ts ki wajah se yeh perfectly typed hai
-      },
-      () => {
-        next();
-      },
-    );
+    // 4. Attach context securely to the execution context object
+    (req as any).tenant = {
+      id: tenant.id,
+      name: tenant.name,
+      domain_identifier: tenant.domain_identifier,
+      storage_key: tenant.storage_key,
+    };
+
+    next();
   }
 }

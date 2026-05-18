@@ -41,7 +41,7 @@
     "noImplicitOverride": true,
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
-
+    "strictPropertyInitialization": false,
     /* =========================
        Safety & Cleanliness
     ========================= */
@@ -66,9 +66,19 @@
     "paths": {
       "@": ["src/*"],
       "@Database/*": ["src/database/*"],
+      "@DataAccess/*": ["src/data-access/*"],
       "@Modules/*": ["src/modules/*"],
       "@Shared/*": ["src/shared/*"],
-      "@Config/*": ["src/config/*"]
+      "@Config/*": ["src/config/*"],
+      "@Auth/*": ["src/modules/auth/*"],
+      "@Common/*": ["src/common/*"],
+      "@Decorators/*": ["src/common/decorators/*"],
+      "@Guards/*": ["src/common/guards/*"],
+      "@Interceptors/*": ["src/common/interceptors/*"],
+      "@Pipes/*": ["src/common/pipes/*"],
+      "@Exceptions/*": ["src/common/exceptions/*"],
+      "@Filters/*": ["src/common/filters/*"],
+      "@Utils/*": ["src/common/utils/*"]
     },
 
     /* =========================

@@ -4,6 +4,7 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { ValidationPipe, Logger } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
@@ -31,19 +32,78 @@ async function bootstrap() {
 
     // 3. Global prefix for all API routes
     app.setGlobalPrefix('api', {
-      exclude: ['health'],
+      exclude: ['health', 'docs', 'docs-json'],
     });
 
-    // 4. Logging interceptor (request/response tracking)
+    // 4. Swagger/OpenAPI documentation
+    const config = new DocumentBuilder()
+      .setTitle('ISR Multi-Tenant Ecommerce API')
+      .setDescription(
+        'Production-grade API for ISR-based multi-tenant ecommerce marketplace with zero-trust checkout',
+      )
+      .setVersion('1.0')
+      .setContact(
+        'API Support',
+        'https://github.com/your-org/storefront',
+        'support@example.com',
+      )
+      .setLicense('MIT', 'https://opensource.org/licenses/MIT')
+      .addServer('http://localhost:3000', 'Development Server')
+      .addServer('https://api.example.com', 'Production Server')
+      .addBearerAuth(
+        {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+          name: 'JWT',
+          description: 'Enter JWT token',
+          in: 'header',
+        },
+        'JWT-auth',
+      )
+      .addApiKey(
+        {
+          type: 'apiKey',
+          name: 'X-Tenant-ID',
+          in: 'header',
+          description: 'Tenant identifier for multi-tenant isolation',
+        },
+        'tenant-header',
+      )
+      .addTag('Auth', 'Authentication and authorization endpoints')
+      .addTag('Products', 'Product catalog management')
+      .addTag('Orders', 'Order processing and management')
+      .addTag('Users', 'User profile management')
+      .addTag('Health', 'System health and monitoring')
+      .build();
+
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('docs', app, document, {
+      customSiteTitle: 'Storefront API Documentation',
+      customfavIcon: 'https://nestjs.com/img/logo-small.svg',
+      customCss: '.swagger-ui .topbar { display: none }',
+      swaggerOptions: {
+        persistAuthorization: true,
+        docExpansion: 'none',
+        filter: true,
+        showRequestDuration: true,
+        syntaxHighlight: {
+          activate: true,
+          theme: 'monokai',
+        },
+      },
+    });
+
+    // 5. Logging interceptor (request/response tracking)
     app.useGlobalInterceptors(new LoggingInterceptor());
 
-    // 5. Success transformer interceptor
+    // 6. Success transformer interceptor
     app.useGlobalInterceptors(new TransformInterceptor());
 
-    // 6. Error handling filter
+    // 7. Error handling filter
     app.useGlobalFilters(new HttpExceptionFilter());
 
-    // 7. Strict validation pipes for incoming DTO validations
+    // 8. Strict validation pipes for incoming DTO validations
     app.useGlobalPipes(
       new ValidationPipe({
         whitelist: true,
@@ -55,7 +115,7 @@ async function bootstrap() {
       }),
     );
 
-    // 8. Graceful shutdown handlers
+    // 9. Graceful shutdown handlers
     app.enableShutdownHooks();
 
     const port = process.env.PORT || 3000;
@@ -64,6 +124,8 @@ async function bootstrap() {
     logger.log(`🚀 Application is running on: http://localhost:${port}`);
     logger.log(`📊 Health check available at: http://localhost:${port}/health`);
     logger.log(`🔗 API endpoints available at: http://localhost:${port}/api`);
+    logger.log(`📚 API documentation available at: http://localhost:${port}/docs`);
+    logger.log(`📄 OpenAPI JSON available at: http://localhost:${port}/docs-json`);
     logger.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
   } catch (error) {
     logger.error('❌ Failed to start application', error);

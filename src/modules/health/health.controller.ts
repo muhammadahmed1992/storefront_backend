@@ -5,7 +5,9 @@ import {
   MemoryHealthIndicator,
   DiskHealthIndicator,
 } from '@nestjs/terminus';
+import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 
+@ApiTags('Health')
 @Controller('health')
 export class HealthController {
   constructor(
@@ -16,6 +18,64 @@ export class HealthController {
 
   @Get()
   @HealthCheck()
+  @ApiOperation({
+    summary: 'Health check',
+    description: 'Returns system health status including memory and disk usage',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'System is healthy',
+    schema: {
+      example: {
+        status: 'ok',
+        info: {
+          memory_heap: {
+            status: 'up',
+          },
+          memory_rss: {
+            status: 'up',
+          },
+          storage: {
+            status: 'up',
+          },
+        },
+        error: {},
+        details: {
+          memory_heap: {
+            status: 'up',
+          },
+          memory_rss: {
+            status: 'up',
+          },
+          storage: {
+            status: 'up',
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'System is unhealthy',
+    schema: {
+      example: {
+        status: 'error',
+        info: {},
+        error: {
+          memory_heap: {
+            status: 'down',
+            message: 'Heap memory usage exceeded threshold',
+          },
+        },
+        details: {
+          memory_heap: {
+            status: 'down',
+            message: 'Heap memory usage exceeded threshold',
+          },
+        },
+      },
+    },
+  })
   check() {
     return this.health.check([
       () => this.memory.checkHeap('memory_heap', 150 * 1024 * 1024),

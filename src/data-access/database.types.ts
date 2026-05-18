@@ -39,6 +39,16 @@ export interface Addresses {
   user_id: number;
 }
 
+export interface AdminNotifications {
+  created_at: Generated<Timestamp | null>;
+  event_type: string;
+  id: Generated<number>;
+  is_read: Generated<boolean | null>;
+  message: string;
+  reference_id: number;
+  tenant_id: number;
+}
+
 export interface AppSettings {
   key: string;
   tenant_id: number;
@@ -131,6 +141,25 @@ export interface Ingredients {
   tenant_id: number;
 }
 
+export interface MarketingCampaigns {
+  code: string | null;
+  created_at: Generated<Timestamp | null>;
+  description: string | null;
+  discount_type: string;
+  discount_value: Numeric;
+  id: Generated<number>;
+  is_active: Generated<boolean | null>;
+  max_discount_amount: Numeric | null;
+  min_order_amount: Generated<Numeric | null>;
+  target_id: number | null;
+  target_type: string;
+  tenant_id: number;
+  title: string;
+  type: string;
+  valid_from: Timestamp;
+  valid_until: Timestamp;
+}
+
 export interface OauthProviders {
   created_at: Generated<Timestamp | null>;
   id: Generated<number>;
@@ -195,6 +224,17 @@ export interface ProductIngredients {
   id: Generated<number>;
   ingredient_id: number;
   product_id: number;
+}
+
+export interface ProductReviews {
+  comment: string;
+  created_at: Generated<Timestamp | null>;
+  display_name: string;
+  id: Generated<number>;
+  is_approved: Generated<boolean | null>;
+  product_id: number;
+  rating: number;
+  tenant_id: number;
 }
 
 export interface Products {
@@ -288,8 +328,20 @@ export interface Users {
   updated_at: Generated<Timestamp | null>;
 }
 
+export interface VariantAdditionalContents {
+  body: string;
+  content_type: string;
+  created_at: Generated<Timestamp | null>;
+  display_order: Generated<number | null>;
+  id: Generated<number>;
+  tenant_id: number;
+  title: string;
+  variant_id: number;
+}
+
 export interface DB {
   addresses: Addresses;
+  admin_notifications: AdminNotifications;
   app_settings: AppSettings;
   attribute_types: AttributeTypes;
   attribute_values: AttributeValues;
@@ -299,12 +351,14 @@ export interface DB {
   category_brands: CategoryBrands;
   currency: Currency;
   ingredients: Ingredients;
+  marketing_campaigns: MarketingCampaigns;
   oauth_providers: OauthProviders;
   order_items: OrderItems;
   order_status: OrderStatus;
   orders: Orders;
   product_images: ProductImages;
   product_ingredients: ProductIngredients;
+  product_reviews: ProductReviews;
   product_variant_attribute_values: ProductVariantAttributeValues;
   product_variants: ProductVariants;
   products: Products;
@@ -312,4 +366,5 @@ export interface DB {
   tenants: Tenants;
   user_roles: UserRoles;
   users: Users;
+  variant_additional_contents: VariantAdditionalContents;
 }

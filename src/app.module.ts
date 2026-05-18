@@ -4,14 +4,21 @@ import { AppService } from './app.service';
 import { DataAccessModule } from './data-access/data-access.module';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from '@Auth/auth.module';
+import { HealthModule } from './modules/health/health.module';
+import { validate } from './config/env.validation';
 
 @Module({
   imports: [
-    AuthModule,
     ConfigModule.forRoot({
-      isGlobal: true, // Makes ConfigService available everywhere without re-importing ConfigModule
-      envFilePath: '.env', // Looks for the .env file at your root directory
-    }),DataAccessModule],
+      isGlobal: true,
+      envFilePath: '.env',
+      validate,
+      cache: true,
+    }),
+    DataAccessModule,
+    AuthModule,
+    HealthModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

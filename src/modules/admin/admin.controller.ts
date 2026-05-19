@@ -30,7 +30,7 @@ import {
 
 @ApiTags('Admin - Super Admin Operations')
 @ApiBearerAuth()
-@Controller('api/admin')
+@Controller('admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('super_admin')
 export class AdminController {

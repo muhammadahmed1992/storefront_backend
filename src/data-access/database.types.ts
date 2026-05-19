@@ -207,6 +207,15 @@ export interface OrderStatus {
   updated_at: Generated<Timestamp | null>;
 }
 
+export interface PlatformFeatures {
+  created_at: Generated<Timestamp>;
+  description: string | null;
+  id: Generated<number>;
+  is_active: Generated<boolean>;
+  name: string;
+  slug: string;
+}
+
 export interface ProductImages {
   alt_text: string | null;
   created_at: Generated<Timestamp | null>;
@@ -295,6 +304,18 @@ export interface PromoCodes {
   valid_until: Timestamp | null;
 }
 
+export interface TenantFeatures {
+  configuration_json: Generated<Json>;
+  created_at: Generated<Timestamp>;
+  enabled_at: Timestamp | null;
+  enabled_by: number | null;
+  feature_id: number;
+  id: Generated<number>;
+  is_enabled: Generated<boolean>;
+  tenant_id: number;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface Tenants {
   created_at: Generated<Timestamp | null>;
   domain_identifier: string;
@@ -318,13 +339,14 @@ export interface Users {
   first_name: string | null;
   id: Generated<number>;
   is_active: Generated<boolean | null>;
+  is_platform_admin: Generated<boolean>;
   last_name: string | null;
   oauth_id: string | null;
   oauth_provider_id: number | null;
   password_hash: string | null;
   phone: string | null;
   role_id: Generated<number>;
-  tenant_id: number;
+  tenant_id: number | null;
   updated_at: Generated<Timestamp | null>;
 }
 
@@ -356,6 +378,7 @@ export interface DB {
   order_items: OrderItems;
   order_status: OrderStatus;
   orders: Orders;
+  platform_features: PlatformFeatures;
   product_images: ProductImages;
   product_ingredients: ProductIngredients;
   product_reviews: ProductReviews;
@@ -363,6 +386,7 @@ export interface DB {
   product_variants: ProductVariants;
   products: Products;
   promo_codes: PromoCodes;
+  tenant_features: TenantFeatures;
   tenants: Tenants;
   user_roles: UserRoles;
   users: Users;

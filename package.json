@@ -13,6 +13,7 @@
     "db:sync": "npm run db:migrate && npm run db:codegen",
     "db:validate": "cross-env DATABASE_URL=postgres://tempux_user:abc@123@localhost:5432/pharmaceris_db ts-node src/database/validate-tenant-schema.ts",
     "db:seed": "cross-env PGPASSWORD=abc@123 psql -h localhost -U tempux_user -d pharmaceris_db -f seed-initial-data.sql",
+    "db:seed:rbac": "cross-env PGPASSWORD=abc@123 psql -h localhost -U tempux_user -d pharmaceris_db -f seed-rbac-data.sql",
     "start": "nest start",
     "dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",

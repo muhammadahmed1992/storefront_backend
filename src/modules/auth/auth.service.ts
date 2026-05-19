@@ -44,9 +44,14 @@ export class AuthService {
   async validateAndSignUser(dto: LoginDto, tenantId: number): Promise<string> {
     const user = await this.db
       .selectFrom('users')
-      .select(['id', 'email', 'password_hash', 'role_id', 'is_active'])
+      .select(['id', 'email', 'password_hash', 'role_id', 'is_active', 'is_platform_admin', 'tenant_id'])
       .where('email', '=', dto.email.toLowerCase().trim())
-      .where('tenant_id', '=', tenantId)
+      .where((eb) => 
+        eb.or([
+          eb('tenant_id', '=', tenantId),
+          eb('is_platform_admin', '=', true)  // Allow super admin login from any domain
+        ])
+      )
       .executeTakeFirst();
 
     if (!user || !user.password_hash) {
@@ -62,11 +67,28 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials.');
     }
 
+    // Get enabled features for tenant (if not super admin)
+    let enabledFeatures: string[] = [];
+    if (!user.is_platform_admin && user.tenant_id) {
+      const features = await this.db
+        .selectFrom('tenant_features')
+        .innerJoin('platform_features', 'platform_features.id', 'tenant_features.feature_id')
+        .select('platform_features.slug')
+        .where('tenant_features.tenant_id', '=', user.tenant_id)
+        .where('tenant_features.is_enabled', '=', true)
+        .where('platform_features.is_active', '=', true)
+        .execute();
+      
+      enabledFeatures = features.map(f => f.slug);
+    }
+
     const payload = {
       sub: user.id,
       email: user.email,
       roleId: user.role_id,
-      tenantId: tenantId,
+      tenantId: user.tenant_id,
+      isPlatformAdmin: user.is_platform_admin || false,
+      enabledFeatures: enabledFeatures,
     };
 
     return this.jwtService.signAsync(payload);

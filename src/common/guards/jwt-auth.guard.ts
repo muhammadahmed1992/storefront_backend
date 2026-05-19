@@ -11,10 +11,6 @@ export class JwtAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request>();
     const tenant = (request as any).tenant;
 
-    if (!tenant) {
-      throw new UnauthorizedException('Tenant context must be established before executing authenticated queries.');
-    }
-
     // Extract cookie seamlessly mapped out by express cookie-parser
     const token = request.cookies?.['auth_token'];
 
@@ -24,6 +20,23 @@ export class JwtAuthGuard implements CanActivate {
 
     try {
       const payload = await this.jwtService.verifyAsync(token);
+
+      // Super admins don't need tenant context
+      if (payload.isPlatformAdmin) {
+        (request as any).user = {
+          id: payload.sub,
+          email: payload.email,
+          role_id: payload.roleId,
+          is_platform_admin: true,
+          tenant_id: null,
+        };
+        return true;
+      }
+
+      // Regular users need tenant context
+      if (!tenant) {
+        throw new UnauthorizedException('Tenant context must be established before executing authenticated queries.');
+      }
 
       // Isolation Cross-check: Stop cross-tenant token pollution attacks
       if (payload.tenantId !== tenant.id) {
@@ -35,6 +48,8 @@ export class JwtAuthGuard implements CanActivate {
         id: payload.sub,
         email: payload.email,
         role_id: payload.roleId,
+        is_platform_admin: payload.isPlatformAdmin || false,
+        tenant_id: payload.tenantId,
       };
 
       return true;

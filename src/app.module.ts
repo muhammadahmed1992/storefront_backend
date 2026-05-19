@@ -8,6 +8,7 @@ import { HealthModule } from './modules/health/health.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { BrandsModule } from './modules/brands/brands.module';
 import { AttributesModule } from './modules/attributes/attributes.module';
+import { AdminModule } from './modules/admin/admin.module';
 import { validate } from './config/env.validation';
 
 @Module({
@@ -24,6 +25,7 @@ import { validate } from './config/env.validation';
     CategoriesModule,
     BrandsModule,
     AttributesModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [AppService],

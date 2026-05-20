@@ -9,10 +9,13 @@ import { CategoriesModule } from './modules/categories/categories.module';
 import { BrandsModule } from './modules/brands/brands.module';
 import { AttributesModule } from './modules/attributes/attributes.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { ProductsModule } from './modules/products/products.module';
+import { CommonModule } from './common/common.module';
 import { validate } from './config/env.validation';
 
 @Module({
   imports: [
+    CommonModule,
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
@@ -26,6 +29,7 @@ import { validate } from './config/env.validation';
     BrandsModule,
     AttributesModule,
     AdminModule,
+    ProductsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

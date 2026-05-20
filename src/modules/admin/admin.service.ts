@@ -14,11 +14,14 @@ import {
   FeatureResponseDto,
   UpdateTenantFeaturesDto,
 } from './dto/feature.dto';
+import { RolesLookupService } from '@Common/services/roles-lookup.service';
+import { ROLE_TENANT_ADMIN } from '@Common/constants/roles.constants';
 
 @Injectable()
 export class AdminService {
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
+    private readonly rolesLookup: RolesLookupService,
   ) {}
 
   // ==================== TENANT MANAGEMENT ====================
@@ -84,7 +87,7 @@ export class AdminService {
         password_hash: passwordHash,
         first_name: 'Admin',
         last_name: 'User',
-        role_id: 2, // tenant_admin role
+        role_id: this.rolesLookup.requireIdByName(ROLE_TENANT_ADMIN),
         is_active: true,
       })
       .execute();

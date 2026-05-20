@@ -27,6 +27,7 @@ export class JwtAuthGuard implements CanActivate {
           id: payload.sub,
           email: payload.email,
           role_id: payload.roleId,
+          role: payload.roleName ?? 'super_admin',
           is_platform_admin: true,
           tenant_id: null,
         };
@@ -48,6 +49,7 @@ export class JwtAuthGuard implements CanActivate {
         id: payload.sub,
         email: payload.email,
         role_id: payload.roleId,
+        role: payload.roleName ?? undefined,
         is_platform_admin: payload.isPlatformAdmin || false,
         tenant_id: payload.tenantId,
       };

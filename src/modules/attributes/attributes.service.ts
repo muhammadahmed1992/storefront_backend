@@ -4,6 +4,10 @@ import { CreateAttributeTypeDto } from './dto/create-attribute-type.dto';
 import { UpdateAttributeTypeDto } from './dto/update-attribute-type.dto';
 import { CreateAttributeValueDto } from './dto/create-attribute-value.dto';
 import { UpdateAttributeValueDto } from './dto/update-attribute-value.dto';
+import {
+  validateAttributeTypeRules,
+  slugifyAttributeName,
+} from '@Common/utils/attribute-validation.util';
 
 @Injectable()
 export class AttributesService {
@@ -11,129 +15,127 @@ export class AttributesService {
 
   constructor(private readonly repository: AttributesRepository) {}
 
-  // ==================== ATTRIBUTE TYPES ====================
+  async createAttributeType(_tenantId: number, dto: CreateAttributeTypeDto) {
+    validateAttributeTypeRules(dto);
 
-  async createAttributeType(tenantId: number, dto: CreateAttributeTypeDto) {
-    this.logger.log(`Creating attribute type: ${dto.name} for tenant ${tenantId}`);
-    
+    if (dto.data_type === 'select' && dto.creates_variants) {
+      // select types use attribute_values; variant flag is allowed
+    }
+
+    const slug = dto.slug?.trim() || slugifyAttributeName(dto.name);
+    this.logger.log(`Creating attribute type: ${dto.name} (slug: ${slug})`);
+
     try {
-      const attributeType = await this.repository.createAttributeType(tenantId, dto);
-      this.logger.log(`Attribute type created with ID: ${attributeType.id}`);
-      return attributeType;
+      return await this.repository.createAttributeType({ ...dto, slug });
     } catch (error: any) {
       if (error.code === '23505') {
-        throw new BadRequestException('Attribute type with this name already exists');
+        throw new BadRequestException(
+          'Attribute type with this name or slug already exists for this tenant',
+        );
       }
-      this.logger.error(`Failed to create attribute type: ${error.message}`);
       throw error;
     }
   }
 
-  async findAllAttributeTypes(tenantId: number, categoryId?: number) {
-    this.logger.log(`Fetching attribute types for tenant ${tenantId}, category: ${categoryId ?? 'all'}`);
-    return await this.repository.findAllAttributeTypes(tenantId, categoryId);
+  async findAllAttributeTypes(_tenantId: number, categoryId?: number) {
+    return await this.repository.findAllAttributeTypes(categoryId);
   }
 
-  async findAttributeTypeById(tenantId: number, id: number) {
-    const attributeType = await this.repository.findAttributeTypeById(tenantId, id);
-    
+  async findAttributeTypeById(_tenantId: number, id: number) {
+    const attributeType = await this.repository.findAttributeTypeById(id);
+
     if (!attributeType) {
       throw new NotFoundException(`Attribute type with ID ${id} not found`);
     }
-    
+
     return attributeType;
   }
 
-  async updateAttributeType(tenantId: number, id: number, dto: UpdateAttributeTypeDto) {
-    this.logger.log(`Updating attribute type ${id} for tenant ${tenantId}`);
-    
-    await this.findAttributeTypeById(tenantId, id);
-    
+  async updateAttributeType(_tenantId: number, id: number, dto: UpdateAttributeTypeDto) {
+    const existing = await this.findAttributeTypeById(_tenantId, id);
+    validateAttributeTypeRules({ ...existing, ...dto });
+
+    if (dto.data_type === 'select') {
+      // Values managed via attribute_values endpoints
+    }
+
     try {
-      const updated = await this.repository.updateAttributeType(tenantId, id, dto);
-      
+      const updated = await this.repository.updateAttributeType(id, dto);
+
       if (!updated) {
         throw new NotFoundException(`Attribute type with ID ${id} not found`);
       }
-      
-      this.logger.log(`Attribute type ${id} updated successfully`);
+
       return updated;
     } catch (error: any) {
       if (error.code === '23505') {
-        throw new BadRequestException('Attribute type with this name already exists');
+        throw new BadRequestException(
+          'Attribute type with this name or slug already exists for this tenant',
+        );
       }
       throw error;
     }
   }
 
-  async deleteAttributeType(tenantId: number, id: number) {
-    this.logger.log(`Deleting attribute type ${id} for tenant ${tenantId}`);
-    
-    await this.findAttributeTypeById(tenantId, id);
-    
-    const deleted = await this.repository.deleteAttributeType(tenantId, id);
-    
+  async deleteAttributeType(_tenantId: number, id: number) {
+    await this.findAttributeTypeById(_tenantId, id);
+
+    const deleted = await this.repository.deleteAttributeType(id);
+
     if (!deleted) {
       throw new NotFoundException(`Attribute type with ID ${id} not found`);
     }
-    
-    this.logger.log(`Attribute type ${id} deleted successfully`);
+
     return deleted;
   }
 
-  // ==================== ATTRIBUTE VALUES ====================
+  async createAttributeValue(_tenantId: number, dto: CreateAttributeValueDto) {
+    const type = await this.findAttributeTypeById(_tenantId, dto.attribute_type_id);
 
-  async createAttributeValue(tenantId: number, dto: CreateAttributeValueDto) {
-    this.logger.log(`Creating attribute value for type ${dto.attribute_type_id}, tenant ${tenantId}`);
-    
-    await this.findAttributeTypeById(tenantId, dto.attribute_type_id);
-    
+    if (type.data_type !== 'select') {
+      throw new BadRequestException(
+        'Predefined values can only be added when attribute data_type is select',
+      );
+    }
+
     try {
-      const attributeValue = await this.repository.createAttributeValue(tenantId, dto);
-      this.logger.log(`Attribute value created with ID: ${attributeValue.id}`);
-      return attributeValue;
+      return await this.repository.createAttributeValue(dto);
     } catch (error: any) {
       if (error.code === '23505') {
         throw new BadRequestException('Attribute value already exists for this type');
       }
-      this.logger.error(`Failed to create attribute value: ${error.message}`);
       throw error;
     }
   }
 
-  async findAllAttributeValues(tenantId: number, attributeTypeId?: number) {
-    this.logger.log(`Fetching attribute values for tenant ${tenantId}, type: ${attributeTypeId ?? 'all'}`);
-    
+  async findAllAttributeValues(_tenantId: number, attributeTypeId?: number) {
     if (attributeTypeId) {
-      await this.findAttributeTypeById(tenantId, attributeTypeId);
+      await this.findAttributeTypeById(_tenantId, attributeTypeId);
     }
-    
-    return await this.repository.findAllAttributeValues(tenantId, attributeTypeId);
+
+    return await this.repository.findAllAttributeValues(attributeTypeId);
   }
 
-  async findAttributeValueById(tenantId: number, id: number) {
-    const attributeValue = await this.repository.findAttributeValueById(tenantId, id);
-    
+  async findAttributeValueById(_tenantId: number, id: number) {
+    const attributeValue = await this.repository.findAttributeValueById(id);
+
     if (!attributeValue) {
       throw new NotFoundException(`Attribute value with ID ${id} not found`);
     }
-    
+
     return attributeValue;
   }
 
-  async updateAttributeValue(tenantId: number, id: number, dto: UpdateAttributeValueDto) {
-    this.logger.log(`Updating attribute value ${id} for tenant ${tenantId}`);
-    
-    await this.findAttributeValueById(tenantId, id);
-    
+  async updateAttributeValue(_tenantId: number, id: number, dto: UpdateAttributeValueDto) {
+    await this.findAttributeValueById(_tenantId, id);
+
     try {
-      const updated = await this.repository.updateAttributeValue(tenantId, id, dto);
-      
+      const updated = await this.repository.updateAttributeValue(id, dto);
+
       if (!updated) {
         throw new NotFoundException(`Attribute value with ID ${id} not found`);
       }
-      
-      this.logger.log(`Attribute value ${id} updated successfully`);
+
       return updated;
     } catch (error: any) {
       if (error.code === '23505') {
@@ -143,23 +145,20 @@ export class AttributesService {
     }
   }
 
-  async deleteAttributeValue(tenantId: number, id: number) {
-    this.logger.log(`Deleting attribute value ${id} for tenant ${tenantId}`);
-    
-    await this.findAttributeValueById(tenantId, id);
-    
-    const deleted = await this.repository.deleteAttributeValue(tenantId, id);
-    
+  async deleteAttributeValue(_tenantId: number, id: number) {
+    await this.findAttributeValueById(_tenantId, id);
+
+    const deleted = await this.repository.deleteAttributeValue(id);
+
     if (!deleted) {
       throw new NotFoundException(`Attribute value with ID ${id} not found`);
     }
-    
-    this.logger.log(`Attribute value ${id} deleted successfully`);
+
     return deleted;
   }
 
-  async findAttributeValuesByTypeId(tenantId: number, attributeTypeId: number) {
-    await this.findAttributeTypeById(tenantId, attributeTypeId);
-    return await this.repository.findAttributeValuesByTypeId(tenantId, attributeTypeId);
+  async findAttributeValuesByTypeId(_tenantId: number, attributeTypeId: number) {
+    await this.findAttributeTypeById(_tenantId, attributeTypeId);
+    return await this.repository.findAttributeValuesByTypeId(attributeTypeId);
   }
 }

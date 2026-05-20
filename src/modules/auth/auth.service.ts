@@ -7,12 +7,15 @@ import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { RolesLookupService } from '@Common/services/roles-lookup.service';
+import { ROLE_CUSTOMER } from '@Common/constants/roles.constants';
 
 @Injectable()
 export class AuthService {
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
     private readonly jwtService: JwtService,
+    private readonly rolesLookup: RolesLookupService,
   ) {}
 
   async register(dto: RegisterDto, tenantId: number) {
@@ -28,7 +31,7 @@ export class AuthService {
           password_hash: passwordHash,
           first_name: dto.firstName,
           last_name: dto.lastName,
-          role_id: 1, // Defaulting to standard customer/user role
+          role_id: this.rolesLookup.requireIdByName(ROLE_CUSTOMER),
           is_active: true,
         })
         .returning(['id', 'email', 'first_name', 'last_name', 'created_at'])
@@ -82,13 +85,16 @@ export class AuthService {
       enabledFeatures = features.map(f => f.slug);
     }
 
+    const roleName = this.rolesLookup.getNameById(user.role_id);
+
     const payload = {
       sub: user.id,
       email: user.email,
       roleId: user.role_id,
+      roleName: roleName ?? null,
       tenantId: user.tenant_id,
       isPlatformAdmin: user.is_platform_admin || false,
-      enabledFeatures: enabledFeatures,
+      enabledFeatures,
     };
 
     return this.jwtService.signAsync(payload);

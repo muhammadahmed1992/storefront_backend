@@ -1,0 +1,77 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  ParseIntPipe,
+  Query,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiHeader,
+  ApiParam,
+  ApiResponse,
+} from '@nestjs/swagger';
+import { ProductsService } from './products.service';
+import { CreateProductDto } from './dto/create-product.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
+import { ProductFilterDto } from './dto/product-filter.dto';
+import { BulkCreateProductsDto } from './dto/bulk-create-products.dto';
+import { GetTenant } from '@Decorators/context.decorator';
+import { TenantContext } from '@Common/interfaces/request-context.interface';
+
+@ApiTags('Products')
+@ApiHeader({ name: 'X-Tenant-Domain', description: 'Tenant domain', required: true })
+@Controller('products')
+export class ProductsController {
+  constructor(private readonly productsService: ProductsService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'List products for tenant' })
+  async findAll(@Query() filter: ProductFilterDto, @GetTenant() _tenant: TenantContext) {
+    return this.productsService.findAll(filter);
+  }
+
+  @Post('bulk')
+  @ApiOperation({ summary: 'Bulk create products' })
+  async bulkCreate(@Body() dto: BulkCreateProductsDto, @GetTenant() _tenant: TenantContext) {
+    return this.productsService.bulkCreate(dto.products);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get product with variants, images, ingredients' })
+  @ApiParam({ name: 'id', type: Number })
+  async findOne(@Param('id', ParseIntPipe) id: number, @GetTenant() _tenant: TenantContext) {
+    return this.productsService.findOne(id);
+  }
+
+  @Post()
+  @ApiOperation({ summary: 'Create product with nested variants' })
+  @ApiResponse({ status: 201 })
+  async create(@Body() dto: CreateProductDto, @GetTenant() _tenant: TenantContext) {
+    return this.productsService.create(dto);
+  }
+
+  @Put(':id')
+  @ApiOperation({ summary: 'Update product (full replace of nested collections when provided)' })
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateProductDto,
+    @GetTenant() _tenant: TenantContext,
+  ) {
+    return this.productsService.update(id, dto);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Soft delete product' })
+  async remove(@Param('id', ParseIntPipe) id: number, @GetTenant() _tenant: TenantContext) {
+    return this.productsService.remove(id);
+  }
+}

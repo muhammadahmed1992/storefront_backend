@@ -1,69 +1,44 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException, Inject } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Kysely } from 'kysely';
-import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
-import { DB } from '@DataAccess/database.types';
 import { FEATURE_KEY } from '../decorators/require-feature.decorator';
+import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 
 /**
- * FeatureGuard - Checks if tenant has required platform feature enabled
- * 
- * Usage:
- * @UseGuards(JwtAuthGuard, FeatureGuard)
- * @RequireFeature('discounts')
- * async createDiscount() { ... }
+ * Uses tenant feature slugs preloaded in TenantContextMiddleware (tenant_features table).
+ * tenants.feature_flags JSON is deprecated — not read here.
  */
 @Injectable()
 export class FeatureGuard implements CanActivate {
-  constructor(
-    private reflector: Reflector,
-    @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
-  ) {}
+  constructor(private reflector: Reflector) {}
 
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    // Get required feature from @RequireFeature() decorator
+  canActivate(context: ExecutionContext): boolean {
     const requiredFeature = this.reflector.getAllAndOverride<string>(FEATURE_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
 
-    // If no feature specified, allow access
     if (!requiredFeature) {
       return true;
     }
 
     const request = context.switchToHttp().getRequest();
-    const tenant = request.tenant;
     const user = request.user;
 
-    if (!tenant) {
-      throw new ForbiddenException('Tenant context not found.');
-    }
-
-    // Super admins bypass feature checks
     if (user?.is_platform_admin) {
       return true;
     }
 
-    // Check if tenant has the feature enabled
-    const tenantFeature = await this.db
-      .selectFrom('tenant_features')
-      .innerJoin('platform_features', 'platform_features.id', 'tenant_features.feature_id')
-      .select(['tenant_features.is_enabled', 'platform_features.slug', 'platform_features.name'])
-      .where('tenant_features.tenant_id', '=', tenant.id)
-      .where('platform_features.slug', '=', requiredFeature)
-      .where('platform_features.is_active', '=', true)
-      .executeTakeFirst();
+    const store = tenantLocalStorage.getStore();
+    const enabledSlugs: string[] =
+      store?.enabledFeatureSlugs ?? request.tenant?.enabled_feature_slugs ?? [];
 
-    if (!tenantFeature) {
-      throw new ForbiddenException(
-        `Feature "${requiredFeature}" is not available for this tenant. Please contact support to enable this feature.`
-      );
+    if (!enabledSlugs.length && !request.tenant) {
+      throw new ForbiddenException('Tenant context not found.');
     }
 
-    if (!tenantFeature.is_enabled) {
+    if (!enabledSlugs.includes(requiredFeature)) {
       throw new ForbiddenException(
-        `Feature "${tenantFeature.name}" is not enabled for your store. Please contact support to enable this feature.`
+        `Feature "${requiredFeature}" is not enabled for this store. Contact support to enable it.`,
       );
     }
 

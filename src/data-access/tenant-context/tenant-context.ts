@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from 'async_hooks';
 
-export interface TenantContext {
+export interface TenantContextStore {
   id: number;
   domainIdentifier: string;
   storageKey: string;
-  featureFlags: Record<string, any>;
+  /** Enabled platform_features.slug values from tenant_features (not tenants.feature_flags JSON). */
+  enabledFeatureSlugs: string[];
 }
 
-// Low-overhead execution storage wrapper to safely isolate concurrent async requests
-export const tenantLocalStorage = new AsyncLocalStorage<TenantContext>();
+export const tenantLocalStorage = new AsyncLocalStorage<TenantContextStore>();

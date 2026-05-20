@@ -22,15 +22,15 @@ export class CategoriesService {
   /**
    * Get all categories as flat list
    */
-  async findAll(tenantId: number) {
-    return this.repository.findAll(tenantId);
+  async findAll(_tenantId: number) {
+    return this.repository.findAll();
   }
 
   /**
    * Get categories as hierarchical tree
    */
   async findTree(tenantId: number): Promise<CategoryTree[]> {
-    const categories = await this.repository.findAll(tenantId);
+    const categories = await this.repository.findAll();
     return this.buildTree(categories);
   }
 
@@ -38,7 +38,7 @@ export class CategoriesService {
    * Get single category by ID
    */
   async findOne(id: number, tenantId: number) {
-    const category = await this.repository.findById(id, tenantId);
+    const category = await this.repository.findById(id);
     if (!category) {
       throw new NotFoundException(`Category with ID ${id} not found`);
     }
@@ -49,7 +49,7 @@ export class CategoriesService {
    * Get category by slug
    */
   async findBySlug(slug: string, tenantId: number) {
-    const category = await this.repository.findBySlug(slug, tenantId);
+    const category = await this.repository.findBySlug(slug);
     if (!category) {
       throw new NotFoundException(`Category with slug "${slug}" not found`);
     }
@@ -66,7 +66,7 @@ export class CategoriesService {
     }
 
     try {
-      return await this.repository.create(dto, tenantId);
+      return await this.repository.create(dto);
     } catch (error: any) {
       if (error.code === '23505') {
         // Unique constraint violation
@@ -96,7 +96,7 @@ export class CategoriesService {
     }
 
     try {
-      const updated = await this.repository.update(id, dto, tenantId);
+      const updated = await this.repository.update(id, dto);
       if (!updated) {
         throw new NotFoundException(`Category with ID ${id} not found`);
       }
@@ -114,12 +114,12 @@ export class CategoriesService {
    */
   async remove(id: number, tenantId: number) {
     // Check if category has children
-    const children = await this.repository.findChildren(id, tenantId);
+    const children = await this.repository.findChildren(id);
     if (children.length > 0) {
       throw new BadRequestException('Cannot delete category with child categories');
     }
 
-    const deleted = await this.repository.delete(id, tenantId);
+    const deleted = await this.repository.delete(id);
     if (!deleted) {
       throw new NotFoundException(`Category with ID ${id} not found`);
     }
@@ -149,7 +149,7 @@ export class CategoriesService {
    * Validate parent category exists
    */
   private async validateParent(parentId: number, tenantId: number) {
-    const parent = await this.repository.findById(parentId, tenantId);
+    const parent = await this.repository.findById(parentId);
     if (!parent) {
       throw new BadRequestException(`Parent category with ID ${parentId} not found`);
     }
@@ -175,7 +175,7 @@ export class CategoriesService {
       }
       visited.add(currentId);
 
-      const parent = await this.repository.findById(currentId, tenantId);
+      const parent = await this.repository.findById(currentId);
       currentId = parent?.parent_id || null;
     }
   }

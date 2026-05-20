@@ -1,0 +1,229 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  Logger,
+} from '@nestjs/common';
+import { ProductsRepository, ResolvedVariantAttribute } from './products.repository';
+import { CreateProductDto } from './dto/create-product.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
+import { ProductFilterDto } from './dto/product-filter.dto';
+import { CreateVariantDto } from './dto/create-variant.dto';
+import { VariantAttributeDto } from './dto/variant-attribute.dto';
+import { AttributeValueResolverService } from './services/attribute-value-resolver.service';
+import { mapProductDetail, mapProductListItem } from './products.mapper';
+import { isReservedAttributeTypeName } from './constants/reserved-attribute-names';
+import { Inject } from '@nestjs/common';
+import { Kysely } from 'kysely';
+import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
+import { DB } from '@DataAccess/database.types';
+import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
+
+@Injectable()
+export class ProductsService {
+  private readonly logger = new Logger(ProductsService.name);
+
+  constructor(
+    private readonly repository: ProductsRepository,
+    private readonly attributeResolver: AttributeValueResolverService,
+    @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
+  ) {}
+
+  private get tenantId(): number {
+    const store = tenantLocalStorage.getStore();
+    if (!store) throw new Error('Tenant context required');
+    return store.id;
+  }
+
+  async create(dto: CreateProductDto) {
+    this.validateProductDto(dto);
+    await this.assertCategoryAndBrand(dto.categoryId, dto.brandId);
+    const resolved = await this.resolveAllVariantAttributes(dto.variants ?? [], 'create');
+    const id = await this.repository.create(dto, resolved);
+    this.logger.log(`Product created id=${id}`);
+    return this.findOne(id);
+  }
+
+  async update(id: number, dto: UpdateProductDto) {
+    const existing = await this.repository.findProductRow(id);
+    if (!existing) {
+      throw new NotFoundException(`Product ${id} not found`);
+    }
+
+    if (dto.name !== undefined && !dto.name.trim()) {
+      throw new BadRequestException('Product name is required');
+    }
+
+    if (dto.categoryId && dto.brandId) {
+      await this.assertCategoryAndBrand(dto.categoryId, dto.brandId);
+    } else if (dto.categoryId || dto.brandId) {
+      await this.assertCategoryAndBrand(
+        dto.categoryId ?? existing.category_id,
+        dto.brandId ?? existing.brand_id,
+      );
+    }
+
+    if (dto.variants) {
+      this.validateVariants(dto.variants);
+    }
+
+    const resolved = dto.variants
+      ? await this.resolveAllVariantAttributes(dto.variants, 'update')
+      : new Map();
+
+    await this.repository.update(id, dto, resolved);
+    return this.findOne(id);
+  }
+
+  async findOne(id: number) {
+    const detail = await this.repository.findDetailById(id);
+    if (!detail) {
+      throw new NotFoundException(`Product ${id} not found`);
+    }
+    return mapProductDetail(detail.product, detail.variants, detail.extras);
+  }
+
+  async findAll(filter: ProductFilterDto) {
+    const { rows, variants } = await this.repository.search(filter);
+    return rows.map((row) => {
+      const productVariants = variants.filter((v) => v.product_id === row.id);
+      return mapProductListItem(row, productVariants);
+    });
+  }
+
+  async remove(id: number) {
+    const deleted = await this.repository.softDelete(id);
+    if (!deleted) {
+      throw new NotFoundException(`Product ${id} not found`);
+    }
+    return { id, deleted: true };
+  }
+
+  async bulkCreate(products: CreateProductDto[]) {
+    const created: unknown[] = [];
+    for (const dto of products) {
+      created.push(await this.create(dto));
+    }
+    return created;
+  }
+
+  private validateProductDto(dto: CreateProductDto) {
+    if (!dto.name?.trim()) {
+      throw new BadRequestException('Product name is required');
+    }
+    if (!dto.categoryId || dto.categoryId <= 0) {
+      throw new BadRequestException('Valid categoryId is required');
+    }
+    if (!dto.brandId || dto.brandId <= 0) {
+      throw new BadRequestException('Valid brandId is required');
+    }
+    this.validateVariants(dto.variants ?? []);
+  }
+
+  private validateVariants(variants: CreateVariantDto[]) {
+    if (!variants.length) {
+      throw new BadRequestException('At least one variant is required');
+    }
+
+    for (const v of variants) {
+      if (v.price == null || Number(v.price) < 0) {
+        throw new BadRequestException('Each variant must have a valid price');
+      }
+      if (
+        v.tradePrice != null &&
+        Number(v.tradePrice) >= 0 &&
+        Number(v.tradePrice) > Number(v.price)
+      ) {
+        throw new BadRequestException(
+          'Trade price cannot be greater than selling price',
+        );
+      }
+    }
+  }
+
+  private async resolveAllVariantAttributes(
+    variants: CreateVariantDto[],
+    mode: 'create' | 'update',
+  ): Promise<Map<string, ResolvedVariantAttribute[]>> {
+    const map = new Map<string, ResolvedVariantAttribute[]>();
+
+    for (let i = 0; i < variants.length; i++) {
+      const v = variants[i];
+      const key =
+        mode === 'update' && v.id && v.id > 0 ? `id:${v.id}` : `new:${i}`;
+      map.set(key, await this.resolveVariantAttributes(v.attributes ?? []));
+    }
+
+    return map;
+  }
+
+  async resolveVariantAttributes(
+    attributes: VariantAttributeDto[],
+  ): Promise<ResolvedVariantAttribute[]> {
+    const resolved: ResolvedVariantAttribute[] = [];
+
+    for (const attr of attributes) {
+      if (!attr.attributeTypeId || attr.attributeTypeId <= 0) continue;
+
+      const type = await this.db
+        .selectFrom('attribute_types')
+        .select(['id', 'name', 'data_type'])
+        .where('tenant_id', '=', this.tenantId)
+        .where('id', '=', attr.attributeTypeId)
+        .executeTakeFirst();
+
+      if (!type) {
+        throw new BadRequestException(`Attribute type ${attr.attributeTypeId} not found`);
+      }
+
+      if (isReservedAttributeTypeName(type.name)) {
+        throw new BadRequestException(
+          `Attribute type "${type.name}" is reserved for core pricing fields`,
+        );
+      }
+
+      let valueId = attr.attributeValueId ?? 0;
+      if (!valueId && attr.value?.trim()) {
+        valueId = await this.attributeResolver.getOrCreateVariantValue(
+          attr.attributeTypeId,
+          attr.value,
+        );
+      }
+
+      if (valueId > 0) {
+        resolved.push({
+          attributeTypeId: attr.attributeTypeId,
+          attributeValueId: valueId,
+        });
+      }
+    }
+
+    return resolved;
+  }
+
+  private async assertCategoryAndBrand(categoryId: number, brandId: number) {
+    const category = await this.db
+      .selectFrom('categories')
+      .select('id')
+      .where('id', '=', categoryId)
+      .where('tenant_id', '=', this.tenantId)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+
+    if (!category) {
+      throw new BadRequestException(`Category ${categoryId} not found`);
+    }
+
+    const brand = await this.db
+      .selectFrom('brands')
+      .select('id')
+      .where('id', '=', brandId)
+      .where('tenant_id', '=', this.tenantId)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+
+    if (!brand) {
+      throw new BadRequestException(`Brand ${brandId} not found`);
+    }
+  }
+}

@@ -2,79 +2,64 @@ import { Injectable, Inject } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
+import { BaseRepository } from '@DataAccess/base.repository';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
 @Injectable()
-export class CategoriesRepository {
-  constructor(
-    @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
-  ) {}
+export class CategoriesRepository extends BaseRepository {
+  constructor(@Inject(DATABASE_CONNECTION) db: Kysely<DB>) {
+    super(db);
+  }
 
-  /**
-   * Find all categories for a tenant
-   * Returns flat list - tree structure built in service layer
-   */
-  async findAll(tenantId: number) {
+  async findAll() {
     return this.db
       .selectFrom('categories')
       .selectAll()
-      .where('tenant_id', '=', tenantId)
+      .where('tenant_id', '=', this.tenantId)
       .where('deleted_at', 'is', null)
       .orderBy('display_order', 'asc')
       .orderBy('name', 'asc')
       .execute();
   }
 
-  /**
-   * Find category by ID
-   */
-  async findById(id: number, tenantId: number) {
+  async findById(id: number) {
     return this.db
       .selectFrom('categories')
       .selectAll()
       .where('id', '=', id)
-      .where('tenant_id', '=', tenantId)
+      .where('tenant_id', '=', this.tenantId)
       .where('deleted_at', 'is', null)
       .executeTakeFirst();
   }
 
-  /**
-   * Find category by slug
-   */
-  async findBySlug(slug: string, tenantId: number) {
+  async findBySlug(slug: string) {
     return this.db
       .selectFrom('categories')
       .selectAll()
       .where('slug', '=', slug)
-      .where('tenant_id', '=', tenantId)
+      .where('tenant_id', '=', this.tenantId)
       .where('deleted_at', 'is', null)
       .executeTakeFirst();
   }
 
-  /**
-   * Find child categories
-   */
-  async findChildren(parentId: number, tenantId: number) {
+  async findChildren(parentId: number) {
     return this.db
       .selectFrom('categories')
       .selectAll()
       .where('parent_id', '=', parentId)
-      .where('tenant_id', '=', tenantId)
+      .where('tenant_id', '=', this.tenantId)
       .where('deleted_at', 'is', null)
       .orderBy('display_order', 'asc')
       .orderBy('name', 'asc')
       .execute();
   }
 
-  /**
-   * Create new category
-   */
-  async create(dto: CreateCategoryDto, tenantId: number) {
+  async create(dto: CreateCategoryDto) {
     return this.db
       .insertInto('categories')
       .values({
-        tenant_id: tenantId,
+        tenant_id: this.tenantId,
         name: dto.name,
         slug: dto.slug || this.generateSlug(dto.name),
         description: dto.description || null,
@@ -87,11 +72,8 @@ export class CategoriesRepository {
       .executeTakeFirstOrThrow();
   }
 
-  /**
-   * Update category
-   */
-  async update(id: number, dto: UpdateCategoryDto, tenantId: number) {
-    const updateData: any = {};
+  async update(id: number, dto: UpdateCategoryDto) {
+    const updateData: Record<string, unknown> = {};
 
     if (dto.name !== undefined) updateData.name = dto.name;
     if (dto.slug !== undefined) updateData.slug = dto.slug;
@@ -107,29 +89,23 @@ export class CategoriesRepository {
       .updateTable('categories')
       .set(updateData)
       .where('id', '=', id)
-      .where('tenant_id', '=', tenantId)
+      .where('tenant_id', '=', this.tenantId)
       .where('deleted_at', 'is', null)
       .returningAll()
       .executeTakeFirst();
   }
 
-  /**
-   * Soft delete category
-   */
-  async delete(id: number, tenantId: number) {
+  async delete(id: number) {
     return this.db
       .updateTable('categories')
       .set({ deleted_at: new Date() })
       .where('id', '=', id)
-      .where('tenant_id', '=', tenantId)
+      .where('tenant_id', '=', this.tenantId)
       .where('deleted_at', 'is', null)
       .returningAll()
       .executeTakeFirst();
   }
 
-  /**
-   * Generate URL-friendly slug from name
-   */
   private generateSlug(name: string): string {
     return name
       .toLowerCase()

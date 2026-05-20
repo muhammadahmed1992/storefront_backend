@@ -59,14 +59,19 @@ export interface AppSettings {
 export interface AttributeTypes {
   category_id: number | null;
   created_at: Generated<Timestamp | null>;
+  creates_variants: Generated<boolean>;
   data_type: string;
   display_name: string;
   id: Generated<number>;
   is_filterable: Generated<boolean | null>;
+  is_required: Generated<boolean>;
   is_searchable: Generated<boolean | null>;
   max_length: number | null;
+  max_value: Numeric | null;
   min_length: number | null;
+  min_value: Numeric | null;
   name: string;
+  slug: string;
   tenant_id: number;
 }
 
@@ -216,6 +221,20 @@ export interface PlatformFeatures {
   slug: string;
 }
 
+export interface ProductAttributes {
+  attribute_type_id: number;
+  attribute_value_id: number | null;
+  created_at: Generated<Timestamp>;
+  id: Generated<number>;
+  product_id: number;
+  tenant_id: number;
+  updated_at: Generated<Timestamp>;
+  value_boolean: boolean | null;
+  value_number: Numeric | null;
+  value_string: string | null;
+  value_text: string | null;
+}
+
 export interface ProductImages {
   alt_text: string | null;
   created_at: Generated<Timestamp | null>;
@@ -253,6 +272,7 @@ export interface Products {
   deleted_at: Timestamp | null;
   description: string | null;
   discount_enabled: Generated<boolean>;
+  discount_percent: Numeric | null;
   id: Generated<number>;
   is_active: Generated<boolean | null>;
   name: string;
@@ -379,6 +399,7 @@ export interface DB {
   order_status: OrderStatus;
   orders: Orders;
   platform_features: PlatformFeatures;
+  product_attributes: ProductAttributes;
   product_images: ProductImages;
   product_ingredients: ProductIngredients;
   product_reviews: ProductReviews;

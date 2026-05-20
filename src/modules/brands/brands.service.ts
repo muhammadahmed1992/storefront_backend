@@ -7,29 +7,29 @@ import { UpdateBrandDto } from './dto/update-brand.dto';
 export class BrandsService {
   constructor(private readonly repository: BrandsRepository) {}
 
-  async findAll(tenantId: number) {
-    return this.repository.findAll(tenantId);
+  async findAll(_tenantId: number) {
+    return this.repository.findAll();
   }
 
-  async findOne(id: number, tenantId: number) {
-    const brand = await this.repository.findById(id, tenantId);
+  async findOne(id: number, _tenantId: number) {
+    const brand = await this.repository.findById(id);
     if (!brand) {
       throw new NotFoundException(`Brand with ID ${id} not found`);
     }
     return brand;
   }
 
-  async findBySlug(slug: string, tenantId: number) {
-    const brand = await this.repository.findBySlug(slug, tenantId);
+  async findBySlug(slug: string, _tenantId: number) {
+    const brand = await this.repository.findBySlug(slug);
     if (!brand) {
       throw new NotFoundException(`Brand with slug "${slug}" not found`);
     }
     return brand;
   }
 
-  async create(dto: CreateBrandDto, tenantId: number) {
+  async create(dto: CreateBrandDto, _tenantId: number) {
     try {
-      return await this.repository.create(dto, tenantId);
+      return await this.repository.create(dto);
     } catch (error: any) {
       if (error.code === '23505') {
         throw new BadRequestException('Brand with this name or slug already exists');
@@ -42,7 +42,7 @@ export class BrandsService {
     await this.findOne(id, tenantId);
 
     try {
-      const updated = await this.repository.update(id, dto, tenantId);
+      const updated = await this.repository.update(id, dto);
       if (!updated) {
         throw new NotFoundException(`Brand with ID ${id} not found`);
       }
@@ -55,8 +55,8 @@ export class BrandsService {
     }
   }
 
-  async remove(id: number, tenantId: number) {
-    const deleted = await this.repository.delete(id, tenantId);
+  async remove(id: number, _tenantId: number) {
+    const deleted = await this.repository.delete(id);
     if (!deleted) {
       throw new NotFoundException(`Brand with ID ${id} not found`);
     }

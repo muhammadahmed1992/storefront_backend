@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Inject } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 
@@ -35,8 +35,8 @@ export class AdminNavigationService {
       throw new BadRequestException("Body 'items' must be a JSON array.");
     }
 
-    // Kysely expects JSON columns to be passed as strings for PostgreSQL
-    const valueJson = JSON.stringify(items);
+    // Use sql.raw with JSON.stringify for JSONB columns
+    const valueJson = sql`${JSON.stringify(items)}::jsonb`;
 
     await this.db
       .insertInto('app_settings')

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Inject } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
-import { DB, Json } from '@DataAccess/database.types';
+import { DB } from '@DataAccess/database.types';
 
 export const STOREFRONT_NAV_KEY = 'storefront_nav_v1';
 
@@ -35,19 +35,20 @@ export class AdminNavigationService {
       throw new BadRequestException("Body 'items' must be a JSON array.");
     }
 
-    const valueJson = items as Json;
+    // Kysely expects JSON columns to be passed as strings for PostgreSQL
+    const valueJson = JSON.stringify(items);
 
     await this.db
       .insertInto('app_settings')
       .values({
         tenant_id: tenantId,
         key: STOREFRONT_NAV_KEY,
-        value_json: valueJson,
+        value_json: valueJson as any,
         updated_at: new Date(),
       })
       .onConflict((oc) =>
         oc.columns(['tenant_id', 'key']).doUpdateSet({
-          value_json: valueJson,
+          value_json: valueJson as any,
           updated_at: new Date(),
         }),
       )

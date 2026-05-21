@@ -8,7 +8,11 @@ import { DB } from '@DataAccess/database.types';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RolesLookupService } from '@Common/services/roles-lookup.service';
-import { ROLE_CUSTOMER } from '@Common/constants/roles.constants';
+import {
+  ROLE_CUSTOMER,
+  ROLE_SUPER_ADMIN,
+} from '@Common/constants/roles.constants';
+import { AuthUserDto } from './dto/auth-user.dto';
 
 @Injectable()
 export class AuthService {
@@ -44,10 +48,58 @@ export class AuthService {
     }
   }
 
-  async validateAndSignUser(dto: LoginDto, tenantId: number): Promise<string> {
+  async login(dto: LoginDto, tenantId: number) {
+    const user = await this.findUserForLogin(dto, tenantId);
+    const token = await this.signUser(user);
+    return {
+      token,
+      user: this.toAuthUserDto(user),
+    };
+  }
+
+  async getProfile(userId: number, tenantId: number): Promise<AuthUserDto> {
     const user = await this.db
       .selectFrom('users')
-      .select(['id', 'email', 'password_hash', 'role_id', 'is_active', 'is_platform_admin', 'tenant_id'])
+      .select([
+        'id',
+        'email',
+        'first_name',
+        'last_name',
+        'role_id',
+        'is_active',
+        'is_platform_admin',
+        'tenant_id',
+      ])
+      .where('id', '=', userId)
+      .where((eb) =>
+        eb.or([
+          eb('tenant_id', '=', tenantId),
+          eb('is_platform_admin', '=', true),
+        ]),
+      )
+      .executeTakeFirst();
+
+    if (!user || !user.is_active) {
+      throw new UnauthorizedException('User not found or inactive.');
+    }
+
+    return this.toAuthUserDto(user);
+  }
+
+  private async findUserForLogin(dto: LoginDto, tenantId: number) {
+    const user = await this.db
+      .selectFrom('users')
+      .select([
+        'id',
+        'email',
+        'password_hash',
+        'first_name',
+        'last_name',
+        'role_id',
+        'is_active',
+        'is_platform_admin',
+        'tenant_id',
+      ])
       .where('email', '=', dto.email.toLowerCase().trim())
       .where((eb) => 
         eb.or([
@@ -70,19 +122,32 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials.');
     }
 
-    // Get enabled features for tenant (if not super admin)
+    return user;
+  }
+
+  private async signUser(user: {
+    id: number;
+    email: string;
+    role_id: number;
+    is_platform_admin: boolean | null;
+    tenant_id: number | null;
+  }): Promise<string> {
     let enabledFeatures: string[] = [];
     if (!user.is_platform_admin && user.tenant_id) {
       const features = await this.db
         .selectFrom('tenant_features')
-        .innerJoin('platform_features', 'platform_features.id', 'tenant_features.feature_id')
+        .innerJoin(
+          'platform_features',
+          'platform_features.id',
+          'tenant_features.feature_id',
+        )
         .select('platform_features.slug')
         .where('tenant_features.tenant_id', '=', user.tenant_id)
         .where('tenant_features.is_enabled', '=', true)
         .where('platform_features.is_active', '=', true)
         .execute();
-      
-      enabledFeatures = features.map(f => f.slug);
+
+      enabledFeatures = features.map((f) => f.slug);
     }
 
     const roleName = this.rolesLookup.getNameById(user.role_id);
@@ -98,5 +163,30 @@ export class AuthService {
     };
 
     return this.jwtService.signAsync(payload);
+  }
+
+  private toAuthUserDto(user: {
+    id: number;
+    email: string;
+    first_name: string | null;
+    last_name: string | null;
+    role_id: number;
+    is_platform_admin: boolean | null;
+    tenant_id: number | null;
+  }): AuthUserDto {
+    const roleName = user.is_platform_admin
+      ? ROLE_SUPER_ADMIN
+      : this.rolesLookup.getNameById(user.role_id) ?? ROLE_CUSTOMER;
+
+    return {
+      id: user.id,
+      email: user.email,
+      firstName: user.first_name,
+      lastName: user.last_name,
+      role: roleName,
+      roleId: user.role_id,
+      tenantId: user.tenant_id,
+      isPlatformAdmin: !!user.is_platform_admin,
+    };
   }
 }

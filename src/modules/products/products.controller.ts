@@ -25,6 +25,7 @@ import { ProductFilterDto } from './dto/product-filter.dto';
 import { BulkCreateProductsDto } from './dto/bulk-create-products.dto';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
+import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 
 @ApiTags('Products')
 @ApiHeader({ name: 'X-Tenant-Domain', description: 'Tenant domain', required: true })
@@ -39,6 +40,7 @@ export class ProductsController {
   }
 
   @Post('bulk')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Bulk create products' })
   async bulkCreate(@Body() dto: BulkCreateProductsDto, @GetTenant() _tenant: TenantContext) {
     return this.productsService.bulkCreate(dto.products);
@@ -52,6 +54,7 @@ export class ProductsController {
   }
 
   @Post()
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Create product with nested variants' })
   @ApiResponse({ status: 201 })
   async create(@Body() dto: CreateProductDto, @GetTenant() _tenant: TenantContext) {
@@ -59,6 +62,7 @@ export class ProductsController {
   }
 
   @Put(':id')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Update product (full replace of nested collections when provided)' })
   async update(
     @Param('id', ParseIntPipe) id: number,
@@ -69,6 +73,7 @@ export class ProductsController {
   }
 
   @Delete(':id')
+  @TenantAdminAuth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Soft delete product' })
   async remove(@Param('id', ParseIntPipe) id: number, @GetTenant() _tenant: TenantContext) {

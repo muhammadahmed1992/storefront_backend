@@ -11,8 +11,12 @@ export class JwtAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request>();
     const tenant = (request as any).tenant;
 
-    // Extract cookie seamlessly mapped out by express cookie-parser
-    const token = request.cookies?.['auth_token'];
+    const bearer = request.headers.authorization;
+    const bearerToken =
+      typeof bearer === 'string' && bearer.startsWith('Bearer ')
+        ? bearer.slice(7).trim()
+        : null;
+    const token = bearerToken || request.cookies?.['auth_token'];
 
     if (!token) {
       throw new UnauthorizedException('Authentication credentials missing from secure state context.');

@@ -16,6 +16,7 @@ import { CreateVariantDto } from './dto/create-variant.dto';
 import { UpdateVariantDto } from './dto/update-variant.dto';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
+import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 
 @ApiTags('Products')
 @ApiHeader({ name: 'X-Tenant-Domain', description: 'Tenant domain', required: true })
@@ -43,6 +44,7 @@ export class VariantsController {
   }
 
   @Post()
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Create variant on product' })
   async create(
     @Param('productId', ParseIntPipe) productId: number,
@@ -53,6 +55,7 @@ export class VariantsController {
   }
 
   @Put(':variantId')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Update variant' })
   async update(
     @Param('productId', ParseIntPipe) productId: number,
@@ -64,6 +67,7 @@ export class VariantsController {
   }
 
   @Delete(':variantId')
+  @TenantAdminAuth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete variant' })
   async remove(

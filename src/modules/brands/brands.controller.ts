@@ -30,6 +30,7 @@ import {
 } from '@Common/utils/frontend-api.util';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
+import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 
 @ApiTags('Brands')
 @ApiHeader({
@@ -64,6 +65,7 @@ export class BrandsController {
   }
 
   @Post()
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Create brand' })
   @ApiConsumes('application/json', 'multipart/form-data')
   @UseInterceptors(
@@ -85,6 +87,7 @@ export class BrandsController {
 
   @Put(':id')
   @Patch(':id')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Update brand' })
   @ApiConsumes('application/json', 'multipart/form-data')
   @UseInterceptors(
@@ -107,6 +110,7 @@ export class BrandsController {
   }
 
   @Delete(':id')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Delete brand' })
   @ApiParam({ name: 'id', description: 'Brand ID' })
   @ApiResponse({ status: 200, description: 'Brand deleted successfully' })

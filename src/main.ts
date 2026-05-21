@@ -36,7 +36,12 @@ async function bootstrap() {
       origin: corsOrigins,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Tenant-ID'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-Tenant-ID',
+        'x-tenant-domain',
+      ],
     });
 
     // 3. Global prefix for all API routes

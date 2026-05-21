@@ -21,6 +21,7 @@ import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
+import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 
 @ApiTags('Categories')
 @ApiHeader({
@@ -80,6 +81,7 @@ export class CategoriesController {
   }
 
   @Post()
+  @TenantAdminAuth()
   @ApiOperation({
     summary: 'Create category',
     description: 'Creates a new category',
@@ -101,6 +103,7 @@ export class CategoriesController {
 
   @Put(':id')
   @Patch(':id')
+  @TenantAdminAuth()
   @ApiOperation({
     summary: 'Update category',
     description: 'Updates an existing category',
@@ -127,6 +130,7 @@ export class CategoriesController {
   }
 
   @Delete(':id')
+  @TenantAdminAuth()
   @ApiOperation({
     summary: 'Delete category',
     description: 'Soft deletes a category (cannot delete if it has children)',

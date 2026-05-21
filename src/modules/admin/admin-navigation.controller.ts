@@ -5,11 +5,12 @@ import {
   Patch,
   Body,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiHeader } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiHeader, ApiBearerAuth } from '@nestjs/swagger';
 import { AdminNavigationService } from './admin-navigation.service';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
 import { IsArray } from 'class-validator';
+import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 
 class SaveNavigationDto {
   @IsArray()
@@ -17,6 +18,7 @@ class SaveNavigationDto {
 }
 
 @ApiTags('Admin - Tenant Navigation')
+@ApiBearerAuth('JWT-auth')
 @ApiHeader({
   name: 'X-Tenant-ID',
   description: 'Tenant identifier',
@@ -33,6 +35,7 @@ export class AdminNavigationController {
   }
 
   @Put('navigation')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Replace storefront navigation menu config' })
   async putNavigation(
     @GetTenant() tenant: TenantContext,
@@ -42,6 +45,7 @@ export class AdminNavigationController {
   }
 
   @Patch('navigation')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Replace storefront navigation menu config (PATCH)' })
   async patchNavigation(
     @GetTenant() tenant: TenantContext,

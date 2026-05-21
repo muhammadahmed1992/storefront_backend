@@ -20,6 +20,7 @@ import {
   mapCreateAttributeTypeBody,
   mapUpdateAttributeTypeBody,
 } from '@Common/utils/frontend-api.util';
+import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 
 /**
  * Unified Attributes Controller
@@ -38,6 +39,7 @@ export class AttributesController {
   // ==================== ATTRIBUTE TYPES (Standard Routes) ====================
 
   @Post('attributes/types')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Create a new attribute type' })
   @ApiResponse({ status: 201, description: 'Attribute type created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request - duplicate name' })
@@ -74,6 +76,7 @@ export class AttributesController {
 
   @Put('attributes/types/:id')
   @Patch('attributes/types/:id')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Update attribute type' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute type updated successfully' })
@@ -88,6 +91,7 @@ export class AttributesController {
   }
 
   @Delete('attributes/types/:id')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Delete attribute type' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute type deleted successfully' })
@@ -102,6 +106,7 @@ export class AttributesController {
   // ==================== ATTRIBUTE VALUES (Standard Routes) ====================
 
   @Post('attributes/values')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Create a new attribute value' })
   @ApiResponse({ status: 201, description: 'Attribute value created successfully' })
   @ApiResponse({ status: 400, description: 'Bad request - duplicate value' })
@@ -136,6 +141,7 @@ export class AttributesController {
   }
 
   @Put('attributes/values/:id')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Update attribute value' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute value updated successfully' })
@@ -149,6 +155,7 @@ export class AttributesController {
   }
 
   @Delete('attributes/values/:id')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Delete attribute value' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute value deleted successfully' })
@@ -193,6 +200,7 @@ export class AttributesController {
   }
 
   @Post('attributeTypes')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Create attribute type (frontend route)' })
   @ApiResponse({ status: 201, description: 'Attribute type created' })
   async createAttributeTypeFrontend(
@@ -205,6 +213,7 @@ export class AttributesController {
 
   @Put('attributeTypes/:id')
   @Patch('attributeTypes/:id')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Update attribute type (frontend route)' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute type updated' })
@@ -218,6 +227,7 @@ export class AttributesController {
   }
 
   @Delete('attributeTypes/:id')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Delete attribute type (frontend route)' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute type deleted' })
@@ -241,6 +251,7 @@ export class AttributesController {
 
   @Put('attribute-values/by-attribute/:attributeTypeId')
   @Patch('attribute-values/by-attribute/:attributeTypeId')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Replace all values for an attribute type (frontend route)' })
   @ApiParam({ name: 'attributeTypeId', type: Number })
   @ApiResponse({ status: 200, description: 'Values updated successfully' })
@@ -272,6 +283,7 @@ export class AttributesController {
   }
 
   @Post('attribute-values')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Create a single attribute value (frontend route)' })
   @ApiResponse({ status: 201, description: 'Attribute value created' })
   async createAttributeValueFrontend(
@@ -282,6 +294,7 @@ export class AttributesController {
   }
 
   @Delete('attribute-values/:id')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Delete attribute value (frontend route)' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute value deleted' })

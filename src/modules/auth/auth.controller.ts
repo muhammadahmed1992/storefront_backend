@@ -16,10 +16,10 @@ import { TenantContext } from '@Common/interfaces/request-context.interface';
 
 @ApiTags('Auth')
 @ApiHeader({
-  name: 'X-Tenant-ID',
-  description: 'Tenant identifier for multi-tenant isolation',
+  name: 'x-tenant-domain',
+  description: 'Tenant domain identifier (e.g. "localhost", "demo.localhost"). Used to resolve which tenant this request belongs to.',
   required: true,
-  schema: { type: 'string', example: 'tenant-a' },
+  schema: { type: 'string', example: 'localhost' },
 })
 @Controller('auth')
 export class AuthController {

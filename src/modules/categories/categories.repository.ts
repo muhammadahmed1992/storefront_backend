@@ -72,6 +72,26 @@ export class CategoriesRepository extends BaseRepository {
       .executeTakeFirstOrThrow();
   }
 
+  async syncBrandLinks(categoryId: number, brandIds: number[]) {
+    await this.db
+      .deleteFrom('category_brands')
+      .where('category_id', '=', categoryId)
+      .execute();
+
+    if (!brandIds.length) return;
+
+    await this.db
+      .insertInto('category_brands')
+      .values(
+        brandIds.map((brandId) => ({
+          tenant_id: this.tenantId,
+          category_id: categoryId,
+          brand_id: brandId,
+        })),
+      )
+      .execute();
+  }
+
   async update(id: number, dto: UpdateCategoryDto) {
     const updateData: Record<string, unknown> = {};
 

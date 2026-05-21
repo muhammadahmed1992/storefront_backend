@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
+import { AdminNavigationController } from './admin-navigation.controller';
+import { AdminNavigationService } from './admin-navigation.service';
 import { DataAccessModule } from '@DataAccess/data-access.module';
 
 @Module({
   imports: [DataAccessModule],
-  controllers: [AdminController],
-  providers: [AdminService],
+  controllers: [AdminController, AdminNavigationController],
+  providers: [AdminService, AdminNavigationService],
 })
 export class AdminModule {}

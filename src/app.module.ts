@@ -10,6 +10,7 @@ import { BrandsModule } from './modules/brands/brands.module';
 import { AttributesModule } from './modules/attributes/attributes.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { ProductsModule } from './modules/products/products.module';
+import { UploadsModule } from './modules/uploads/uploads.module';
 import { CommonModule } from './common/common.module';
 import { validate } from './config/env.validation';
 
@@ -30,6 +31,7 @@ import { validate } from './config/env.validation';
     AttributesModule,
     AdminModule,
     ProductsModule,
+    UploadsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

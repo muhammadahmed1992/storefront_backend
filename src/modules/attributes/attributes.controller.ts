@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -11,12 +12,14 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiHeader, ApiParam } from '@nestjs/swagger';
 import { AttributesService } from './attributes.service';
-import { CreateAttributeTypeDto } from './dto/create-attribute-type.dto';
-import { UpdateAttributeTypeDto } from './dto/update-attribute-type.dto';
 import { CreateAttributeValueDto } from './dto/create-attribute-value.dto';
 import { UpdateAttributeValueDto } from './dto/update-attribute-value.dto';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
+import {
+  mapCreateAttributeTypeBody,
+  mapUpdateAttributeTypeBody,
+} from '@Common/utils/frontend-api.util';
 
 /**
  * Unified Attributes Controller
@@ -40,8 +43,9 @@ export class AttributesController {
   @ApiResponse({ status: 400, description: 'Bad request - duplicate name' })
   async createAttributeType(
     @GetTenant() tenant: TenantContext,
-    @Body() dto: CreateAttributeTypeDto,
+    @Body() body: Record<string, unknown>,
   ) {
+    const dto = mapCreateAttributeTypeBody(body);
     return await this.attributesService.createAttributeType(tenant.id, dto);
   }
 
@@ -69,6 +73,7 @@ export class AttributesController {
   }
 
   @Put('attributes/types/:id')
+  @Patch('attributes/types/:id')
   @ApiOperation({ summary: 'Update attribute type' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute type updated successfully' })
@@ -76,8 +81,9 @@ export class AttributesController {
   async updateAttributeType(
     @GetTenant() tenant: TenantContext,
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateAttributeTypeDto,
+    @Body() body: Record<string, unknown>,
   ) {
+    const dto = mapUpdateAttributeTypeBody(body);
     return await this.attributesService.updateAttributeType(tenant.id, id, dto);
   }
 
@@ -191,20 +197,23 @@ export class AttributesController {
   @ApiResponse({ status: 201, description: 'Attribute type created' })
   async createAttributeTypeFrontend(
     @GetTenant() tenant: TenantContext,
-    @Body() dto: CreateAttributeTypeDto,
+    @Body() body: Record<string, unknown>,
   ) {
+    const dto = mapCreateAttributeTypeBody(body);
     return await this.attributesService.createAttributeType(tenant.id, dto);
   }
 
   @Put('attributeTypes/:id')
+  @Patch('attributeTypes/:id')
   @ApiOperation({ summary: 'Update attribute type (frontend route)' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute type updated' })
   async updateAttributeTypeFrontend(
     @GetTenant() tenant: TenantContext,
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateAttributeTypeDto,
+    @Body() body: Record<string, unknown>,
   ) {
+    const dto = mapUpdateAttributeTypeBody(body);
     return await this.attributesService.updateAttributeType(tenant.id, id, dto);
   }
 
@@ -231,6 +240,7 @@ export class AttributesController {
   }
 
   @Put('attribute-values/by-attribute/:attributeTypeId')
+  @Patch('attribute-values/by-attribute/:attributeTypeId')
   @ApiOperation({ summary: 'Replace all values for an attribute type (frontend route)' })
   @ApiParam({ name: 'attributeTypeId', type: Number })
   @ApiResponse({ status: 200, description: 'Values updated successfully' })

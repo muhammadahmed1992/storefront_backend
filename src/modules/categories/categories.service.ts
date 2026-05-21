@@ -60,13 +60,18 @@ export class CategoriesService {
    * Create new category
    */
   async create(dto: CreateCategoryDto, tenantId: number) {
-    // Validate parent exists if provided
-    if (dto.parentId) {
-      await this.validateParent(dto.parentId, tenantId);
+    const { brandIds, ...categoryDto } = dto;
+
+    if (categoryDto.parentId) {
+      await this.validateParent(categoryDto.parentId, tenantId);
     }
 
     try {
-      return await this.repository.create(dto);
+      const created = await this.repository.create(categoryDto);
+      if (brandIds !== undefined) {
+        await this.repository.syncBrandLinks(created.id, brandIds);
+      }
+      return created;
     } catch (error: any) {
       if (error.code === '23505') {
         // Unique constraint violation
@@ -95,10 +100,15 @@ export class CategoriesService {
       }
     }
 
+    const { brandIds, ...categoryDto } = dto;
+
     try {
-      const updated = await this.repository.update(id, dto);
+      const updated = await this.repository.update(id, categoryDto);
       if (!updated) {
         throw new NotFoundException(`Category with ID ${id} not found`);
+      }
+      if (brandIds !== undefined) {
+        await this.repository.syncBrandLinks(id, brandIds);
       }
       return updated;
     } catch (error: any) {

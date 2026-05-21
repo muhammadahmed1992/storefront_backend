@@ -1,4 +1,6 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { join } from 'path';
 import { AppModule } from './app.module';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -11,17 +13,23 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
   try {
-    const app = await NestFactory.create(AppModule, {
+    const app = await NestFactory.create<NestExpressApplication>(AppModule, {
       logger: ['error', 'warn', 'log', 'debug', 'verbose'],
     });
 
     // 1. Cookie parser for JWT refresh tokens
     app.use(cookieParser());
 
+    // 1b. Serve uploaded files (matches legacy /uploads/* paths)
+    app.useStaticAssets(join(process.cwd(), 'wwwroot'), {
+      prefix: '/',
+    });
+
     // 2. CORS configuration
     const corsOrigins = process.env.CORS_ORIGIN?.split(',') || [
-      'http://localhost:3000',
       'http://localhost:8080',
+      'http://localhost:3002',
+      'http://localhost:3000',
       '*',
     ];
     app.enableCors({

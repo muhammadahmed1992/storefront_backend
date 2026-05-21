@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -99,6 +100,7 @@ export class CategoriesController {
   }
 
   @Put(':id')
+  @Patch(':id')
   @ApiOperation({
     summary: 'Update category',
     description: 'Updates an existing category',

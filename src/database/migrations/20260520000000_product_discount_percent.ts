@@ -1,18 +1,16 @@
-import { Kysely, sql } from 'kysely';
+import { Kysely } from 'kysely';
+import { columnExists } from './migration-utils';
 
-/** Product-level discount % — applied when discount_enabled (feature-gated later). */
+/**
+ * Product-level discount support (feature-gated later)
+ */
+
 export async function up(db: Kysely<any>): Promise<void> {
-  const { rows } = await sql<{ exists: boolean }>`
-    SELECT EXISTS (
-      SELECT 1 FROM information_schema.columns
-      WHERE table_schema = 'public'
-        AND table_name = 'products'
-        AND column_name = 'discount_percent'
-    ) AS exists
-  `.execute(db);
+  const trx = db;
+  const exists = await columnExists(trx, 'products', 'discount_percent');
 
-  if (!rows[0]?.exists) {
-    await db.schema
+  if (!exists) {
+    await trx.schema
       .alterTable('products')
       .addColumn('discount_percent', 'numeric(5, 2)')
       .execute();
@@ -21,6 +19,21 @@ export async function up(db: Kysely<any>): Promise<void> {
   console.log('✓ products.discount_percent column ready');
 }
 
+/**
+ * =========================================================
+ * DOWN (SAFE GUARDED DROP)
+ * =========================================================
+ */
+
 export async function down(db: Kysely<any>): Promise<void> {
-  await db.schema.alterTable('products').dropColumn('discount_percent').execute();
+  const trx = db;
+  const exists = await columnExists(trx, 'products', 'discount_percent');
+
+  if (exists) {
+    await trx.schema
+      .alterTable('products')
+      .dropColumn('discount_percent')
+      .execute();
+  }
 }
+

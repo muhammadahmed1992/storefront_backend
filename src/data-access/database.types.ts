@@ -67,9 +67,9 @@ export interface AttributeTypes {
   is_required: Generated<boolean>;
   is_searchable: Generated<boolean | null>;
   max_length: number | null;
-  max_value: Numeric | null;
+  max_value: number | null;
   min_length: number | null;
-  min_value: Numeric | null;
+  min_value: number | null;
   name: string;
   slug: string;
   tenant_id: number;
@@ -230,7 +230,7 @@ export interface ProductAttributes {
   tenant_id: number;
   updated_at: Generated<Timestamp>;
   value_boolean: boolean | null;
-  value_number: Numeric | null;
+  value_number: number | null;
   value_string: string | null;
   value_text: string | null;
 }

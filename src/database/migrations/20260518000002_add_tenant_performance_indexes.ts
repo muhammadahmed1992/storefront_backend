@@ -1,100 +1,109 @@
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
+import {
+  columnsExist,
+  safeCreateIndex,
+  tableExists,
+} from './migration-utils';
 
 /**
- * Migration: Add performance indexes for tenant-scoped queries
- * 
- * This migration adds composite indexes to optimize common query patterns
- * in a multi-tenant environment where most queries filter by tenant_id.
+ * =========================================================
+ * MIGRATION UP (NO TRANSACTION NEEDED)
+ * =========================================================
  */
+
 export async function up(db: Kysely<any>): Promise<void> {
-  // Products: tenant_id + category_id (for category listings)
-  await db.schema
-    .createIndex('idx_products_tenant_category')
-    .on('products')
-    .columns(['tenant_id', 'category_id'])
-    .execute();
+  // Ensure legacy users are tenant-scoped before adding indexes.
+  if (await tableExists(db, 'users') && !(await columnsExist(db, 'users', ['tenant_id']))) {
+    await sql`
+      ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS tenant_id integer REFERENCES tenants(id) ON DELETE CASCADE
+    `.execute(db);
 
-  // Products: tenant_id + brand_id (for brand listings)
-  await db.schema
-    .createIndex('idx_products_tenant_brand')
-    .on('products')
-    .columns(['tenant_id', 'brand_id'])
-    .execute();
+    await sql`
+      UPDATE users
+      SET tenant_id = 1
+      WHERE tenant_id IS NULL
+    `.execute(db);
+  }
 
-  // Products: tenant_id + is_active (for active product queries)
-  await db.schema
-    .createIndex('idx_products_tenant_active')
-    .on('products')
-    .columns(['tenant_id', 'is_active'])
-    .execute();
+  // PRODUCTS
+  await safeCreateIndex(db, 'idx_products_tenant_category', 'products', [
+    'tenant_id',
+    'category_id',
+  ]);
 
-  // Orders: tenant_id + user_id (for user order history)
-  await db.schema
-    .createIndex('idx_orders_tenant_user')
-    .on('orders')
-    .columns(['tenant_id', 'user_id'])
-    .execute();
+  await safeCreateIndex(db, 'idx_products_tenant_brand', 'products', [
+    'tenant_id',
+    'brand_id',
+  ]);
 
-  // Orders: tenant_id + status_id (for order management)
-  await db.schema
-    .createIndex('idx_orders_tenant_status')
-    .on('orders')
-    .columns(['tenant_id', 'status_id'])
-    .execute();
+  await safeCreateIndex(db, 'idx_products_tenant_active', 'products', [
+    'tenant_id',
+    'is_active',
+  ]);
 
-  // Orders: tenant_id + created_at (for recent orders)
-  await db.schema
-    .createIndex('idx_orders_tenant_created')
-    .on('orders')
-    .columns(['tenant_id', 'created_at'])
-    .execute();
+  // ORDERS
+  await safeCreateIndex(db, 'idx_orders_tenant_user', 'orders', [
+    'tenant_id',
+    'user_id',
+  ]);
 
-  // Cart Items: tenant_id + user_id (for user cart retrieval)
-  await db.schema
-    .createIndex('idx_cart_items_tenant_user')
-    .on('cart_items')
-    .columns(['tenant_id', 'user_id'])
-    .execute();
+  await safeCreateIndex(db, 'idx_orders_tenant_status', 'orders', [
+    'tenant_id',
+    'status_id',
+  ]);
 
-  // Users: tenant_id + is_active (for active user queries)
-  await db.schema
-    .createIndex('idx_users_tenant_active')
-    .on('users')
-    .columns(['tenant_id', 'is_active'])
-    .execute();
+  await safeCreateIndex(db, 'idx_orders_tenant_created', 'orders', [
+    'tenant_id',
+    'created_at',
+  ]);
 
-  // Product Variants: tenant_id + product_id (for variant lookups)
-  await db.schema
-    .createIndex('idx_variants_tenant_product')
-    .on('product_variants')
-    .columns(['tenant_id', 'product_id'])
-    .execute();
+  // CART ITEMS
+  await safeCreateIndex(db, 'idx_cart_items_tenant_user', 'cart_items', [
+    'tenant_id',
+    'user_id',
+  ]);
 
-  // Categories: tenant_id + parent_id (for category hierarchy)
-  await db.schema
-    .createIndex('idx_categories_tenant_parent')
-    .on('categories')
-    .columns(['tenant_id', 'parent_id'])
-    .execute();
+  // USERS
+  await safeCreateIndex(db, 'idx_users_tenant_active', 'users', [
+    'tenant_id',
+    'is_active',
+  ]);
 
-  // Categories: tenant_id + is_active (for active categories)
-  await db.schema
-    .createIndex('idx_categories_tenant_active')
-    .on('categories')
-    .columns(['tenant_id', 'is_active'])
-    .execute();
+  // PRODUCT VARIANTS
+  await safeCreateIndex(db, 'idx_variants_tenant_product', 'product_variants', [
+    'tenant_id',
+    'product_id',
+  ]);
+
+  // CATEGORIES
+  await safeCreateIndex(db, 'idx_categories_tenant_parent', 'categories', [
+    'tenant_id',
+    'parent_id',
+  ]);
+
+  await safeCreateIndex(db, 'idx_categories_tenant_active', 'categories', [
+    'tenant_id',
+    'is_active',
+  ]);
 }
 
+/**
+ * =========================================================
+ * DOWN (SAFE)
+ * =========================================================
+ */
+
 export async function down(db: Kysely<any>): Promise<void> {
-  await db.schema.dropIndex('idx_categories_tenant_active').execute();
-  await db.schema.dropIndex('idx_categories_tenant_parent').execute();
-  await db.schema.dropIndex('idx_variants_tenant_product').execute();
-  await db.schema.dropIndex('idx_users_tenant_active').execute();
-  await db.schema.dropIndex('idx_cart_items_tenant_user').execute();
-  await db.schema.dropIndex('idx_orders_tenant_created').execute();
-  await db.schema.dropIndex('idx_orders_tenant_status').execute();
-  await db.schema.dropIndex('idx_orders_tenant_user').execute();
-  await db.schema.dropIndex('idx_products_tenant_active').execute();
-  await db.schema.dropIndex('idx_products_tenant_brand').execute();
-  await db.schema.dropIndex('idx_products_tenant_category').execute();
+  await db.schema.dropIndex('idx_categories_tenant_active').ifExists().execute();
+  await db.schema.dropIndex('idx_categories_tenant_parent').ifExists().execute();
+  await db.schema.dropIndex('idx_variants_tenant_product').ifExists().execute();
+  await db.schema.dropIndex('idx_users_tenant_active').ifExists().execute();
+  await db.schema.dropIndex('idx_cart_items_tenant_user').ifExists().execute();
+  await db.schema.dropIndex('idx_orders_tenant_created').ifExists().execute();
+  await db.schema.dropIndex('idx_orders_tenant_status').ifExists().execute();
+  await db.schema.dropIndex('idx_orders_tenant_user').ifExists().execute();
+  await db.schema.dropIndex('idx_products_tenant_active').ifExists().execute();
+  await db.schema.dropIndex('idx_products_tenant_brand').ifExists().execute();
+  await db.schema.dropIndex('idx_products_tenant_category').ifExists().execute();
 }

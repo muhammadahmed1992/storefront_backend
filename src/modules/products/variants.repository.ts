@@ -50,6 +50,7 @@ export class VariantsRepository extends BaseRepository {
           sku,
           selling_price: String(dto.price),
           trade_price: dto.tradePrice != null ? String(dto.tradePrice) : null,
+          discount_percent: dto.discountPercent != null ? String(dto.discountPercent) : null,
           stock_quantity: dto.stockQuantity ?? 0,
           is_active: dto.isActive ?? true,
         })
@@ -93,6 +94,9 @@ export class VariantsRepository extends BaseRepository {
           sku,
           selling_price: String(dto.price),
           trade_price: dto.tradePrice != null ? String(dto.tradePrice) : null,
+          discount_percent: dto.discountPercent !== undefined
+            ? (dto.discountPercent != null ? String(dto.discountPercent) : null)
+            : undefined,
           stock_quantity: dto.stockQuantity,
           is_active: dto.isActive,
         })

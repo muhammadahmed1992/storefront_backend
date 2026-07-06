@@ -35,8 +35,27 @@ export class AdminNavigationService {
       throw new BadRequestException("Body 'items' must be a JSON array.");
     }
 
+    // Validate each item has required brand_id property
+    const validItems = items.filter(item => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        console.warn('[AdminNavigationService] Invalid item (not an object):', item);
+        return false;
+      }
+      if (!('brand_id' in item) || typeof item['brand_id'] !== 'number') {
+        console.warn('[AdminNavigationService] Invalid item (missing or invalid brand_id):', item);
+        return false;
+      }
+      return true;
+    });
+
+    console.log(`[AdminNavigationService] Validated ${validItems.length}/${items.length} items`);
+
+    if (validItems.length === 0 && items.length > 0) {
+      throw new BadRequestException('No valid navigation items provided (all items missing brand_id)');
+    }
+
     // Use sql.raw with JSON.stringify for JSONB columns
-    const valueJson = sql`${JSON.stringify(items)}::jsonb`;
+    const valueJson = sql`${JSON.stringify(validItems)}::jsonb`;
 
     await this.db
       .insertInto('app_settings')

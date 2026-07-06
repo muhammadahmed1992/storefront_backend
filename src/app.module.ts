@@ -11,6 +11,8 @@ import { AttributesModule } from './modules/attributes/attributes.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { ProductsModule } from './modules/products/products.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
+import { CampaignsModule } from './modules/campaigns/campaigns.module';
+import { PromotionsModule } from './modules/promotions/promotions.module';
 import { CommonModule } from './common/common.module';
 import { validate } from './config/env.validation';
 
@@ -32,6 +34,8 @@ import { validate } from './config/env.validation';
     AdminModule,
     ProductsModule,
     UploadsModule,
+    CampaignsModule,
+    PromotionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

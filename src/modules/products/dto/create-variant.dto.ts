@@ -7,6 +7,7 @@ import {
   IsNumber,
   IsOptional,
   Min,
+  Max,
   ValidateNested,
 } from 'class-validator';
 import { VariantAttributeDto } from './variant-attribute.dto';
@@ -32,6 +33,13 @@ export class CreateVariantDto {
   @IsNumber()
   @Min(0)
   tradePrice?: number;
+
+  @ApiPropertyOptional({ description: 'Variant-level % off selling price (requires discounts feature)' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  discountPercent?: number;
 
   @ApiProperty({ default: 0 })
   @IsInt()

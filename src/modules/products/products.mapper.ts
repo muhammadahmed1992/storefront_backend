@@ -9,6 +9,11 @@ export function mapVariantRow(
   const price = Number(row.selling_price ?? row.price ?? 0);
   const tradePrice = row.trade_price != null ? Number(row.trade_price) : null;
 
+  // Variant-level discount takes precedence over product-level
+  const variantDiscountPercent = row.discount_percent != null ? Number(row.discount_percent) : null;
+  const effectiveDiscountEnabled = variantDiscountPercent != null || productFlags.discountEnabled;
+  const effectiveDiscountPercent = variantDiscountPercent ?? productFlags.discountPercent;
+
   const attrs = (row.attributes ?? []).map((a: any) => ({
     attributeTypeId: a.attribute_type_id,
     attributeTypeName: a.attribute_type_name,
@@ -33,13 +38,14 @@ export function mapVariantRow(
     is_active: row.is_active ?? true,
     showMrp: productFlags.showMrp,
     show_mrp: productFlags.showMrp,
-    discountEnabled: productFlags.discountEnabled,
-    discount_enabled: productFlags.discountEnabled,
-    discountPercent: productFlags.discountPercent,
+    discountEnabled: effectiveDiscountEnabled,
+    discount_enabled: effectiveDiscountEnabled,
+    discountPercent: effectiveDiscountPercent,
+    discount_percent: effectiveDiscountPercent,
     finalPrice: computeFinalPrice(
       price,
-      productFlags.discountEnabled,
-      productFlags.discountPercent,
+      effectiveDiscountEnabled,
+      effectiveDiscountPercent,
     ),
     displayName: buildVariantDisplayName(productName, attrs),
     attributes: attrs,

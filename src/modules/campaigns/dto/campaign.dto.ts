@@ -1,0 +1,139 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsString, IsNotEmpty, IsNumber, IsDate, IsBoolean, IsOptional, IsIn, Min, Max } from 'class-validator';
+import { Type } from 'class-transformer';
+
+export class CreateCampaignDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  title: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiProperty({ enum: ['coupon', 'campaign', 'automatic_discount'] })
+  @IsString()
+  @IsIn(['coupon', 'campaign', 'automatic_discount'])
+  type: string;
+
+  @ApiPropertyOptional({ description: 'Required for coupon type, null for automatic discounts' })
+  @IsOptional()
+  @IsString()
+  code?: string;
+
+  @ApiProperty({ enum: ['percent', 'fixed_amount'] })
+  @IsString()
+  @IsIn(['percent', 'fixed_amount'])
+  discountType: string;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(0)
+  discountValue: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  minOrderAmount?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  maxDiscountAmount?: number;
+
+  @ApiProperty()
+  @Type(() => Date)
+  @IsDate()
+  validFrom: Date;
+
+  @ApiProperty()
+  @Type(() => Date)
+  @IsDate()
+  validUntil: Date;
+
+  @ApiPropertyOptional({ enum: ['all', 'category', 'product'] })
+  @IsOptional()
+  @IsString()
+  @IsIn(['all', 'category', 'product'])
+  targetType?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  targetId?: number;
+}
+
+export class UpdateCampaignDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  title?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiPropertyOptional({ enum: ['percent', 'fixed_amount'] })
+  @IsOptional()
+  @IsString()
+  @IsIn(['percent', 'fixed_amount'])
+  discountType?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  discountValue?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  minOrderAmount?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  maxDiscountAmount?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  validFrom?: Date;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  validUntil?: Date;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class CampaignResponseDto {
+  id: number;
+  title: string;
+  description: string | null;
+  type: string;
+  code: string | null;
+  discountType: string;
+  discountValue: string;
+  minOrderAmount: string;
+  maxDiscountAmount: string | null;
+  validFrom: Date;
+  validUntil: Date;
+  isActive: boolean;
+  targetType: string;
+  targetId: number | null;
+  createdAt: Date;
+}

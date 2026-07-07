@@ -11,13 +11,31 @@ export class PromotionsService extends BaseRepository {
     super(db);
   }
 
+  private mapToResponse(row: any): PromoCodeResponseDto {
+    return {
+      id: row.id,
+      code: row.code,
+      discountType: row.discount_type,
+      discountValue: row.discount_value,
+      minOrderAmount: row.min_order_amount,
+      maxUses: row.max_uses,
+      usedCount: row.used_count ?? 0,
+      validFrom: row.valid_from,
+      validUntil: row.valid_until,
+      isActive: row.is_active ?? true,
+      createdAt: row.created_at,
+    };
+  }
+
   async findAll(): Promise<PromoCodeResponseDto[]> {
-    return await this.db
+    const rows = await this.db
       .selectFrom('promo_codes')
       .selectAll()
       .where('tenant_id', '=', this.tenantId)
       .orderBy('created_at', 'desc')
       .execute();
+    
+    return rows.map(row => this.mapToResponse(row));
   }
 
   async findById(id: number): Promise<PromoCodeResponseDto> {
@@ -32,7 +50,7 @@ export class PromotionsService extends BaseRepository {
       throw new NotFoundException(`Promo code with ID ${id} not found`);
     }
 
-    return promoCode as PromoCodeResponseDto;
+    return this.mapToResponse(promoCode);
   }
 
   async create(dto: CreatePromoCodeDto): Promise<PromoCodeResponseDto> {
@@ -64,7 +82,7 @@ export class PromotionsService extends BaseRepository {
       .returningAll()
       .executeTakeFirstOrThrow();
 
-    return promoCode as PromoCodeResponseDto;
+    return this.mapToResponse(promoCode);
   }
 
   async update(id: number, dto: UpdatePromoCodeDto): Promise<PromoCodeResponseDto> {
@@ -90,7 +108,7 @@ export class PromotionsService extends BaseRepository {
       throw new NotFoundException(`Promo code with ID ${id} not found`);
     }
 
-    return updated as PromoCodeResponseDto;
+    return this.mapToResponse(updated);
   }
 
   async delete(id: number): Promise<void> {

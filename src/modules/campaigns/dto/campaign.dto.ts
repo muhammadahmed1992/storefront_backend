@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsNumber, IsDate, IsBoolean, IsOptional, IsIn, Min, Max } from 'class-validator';
+import { IsString, IsNotEmpty, IsNumber, IsDate, IsBoolean, IsOptional, IsIn, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateCampaignDto {

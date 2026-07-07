@@ -24,6 +24,8 @@ export class JwtAuthGuard implements CanActivate {
 
     try {
       const payload = await this.jwtService.verifyAsync(token);
+      
+      console.log('[DEBUG] JwtAuthGuard - decoded JWT payload:', JSON.stringify(payload, null, 2));
 
       // Super admins don't need tenant context
       if (payload.isPlatformAdmin) {
@@ -34,7 +36,9 @@ export class JwtAuthGuard implements CanActivate {
           role: payload.roleName ?? 'super_admin',
           is_platform_admin: true,
           tenant_id: null,
+          enabled_features: payload.enabledFeatures || [],
         };
+        console.log('[DEBUG] JwtAuthGuard - Super admin user object:', (request as any).user);
         return true;
       }
 
@@ -56,7 +60,10 @@ export class JwtAuthGuard implements CanActivate {
         role: payload.roleName ?? undefined,
         is_platform_admin: payload.isPlatformAdmin || false,
         tenant_id: payload.tenantId,
+        enabled_features: payload.enabledFeatures || [],
       };
+
+      console.log('[DEBUG] JwtAuthGuard - Tenant admin user object:', (request as any).user);
 
       return true;
     } catch {

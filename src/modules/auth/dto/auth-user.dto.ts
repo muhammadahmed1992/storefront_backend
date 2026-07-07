@@ -24,6 +24,13 @@ export class AuthUserDto {
 
   @ApiProperty({ example: false })
   isPlatformAdmin: boolean;
+
+  @ApiProperty({ 
+    example: ['discounts', 'campaigns', 'promotions'], 
+    description: 'Enabled platform features for this tenant',
+    type: [String]
+  })
+  enabledFeatures: string[];
 }
 
 export class LoginResponseDto {

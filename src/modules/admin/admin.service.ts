@@ -255,6 +255,9 @@ export class AdminService {
     // Verify tenant exists
     await this.getTenantById(tenantId);
 
+    console.log('[DEBUG] updateTenantFeatures - tenantId:', tenantId);
+    console.log('[DEBUG] updateTenantFeatures - features to update:', JSON.stringify(dto.features, null, 2));
+
     // Update each feature
     for (const feature of dto.features) {
       // Check if tenant_feature record exists
@@ -264,6 +267,8 @@ export class AdminService {
         .where('tenant_id', '=', tenantId)
         .where('feature_id', '=', feature.feature_id)
         .executeTakeFirst();
+
+      console.log(`[DEBUG] Feature ${feature.feature_id} - existing:`, existing ? 'YES' : 'NO', '- updating to enabled:', feature.is_enabled);
 
       if (existing) {
         // Update existing
@@ -285,6 +290,23 @@ export class AdminService {
           .execute();
       }
     }
+
+    // Verify database state after update
+    const updatedFeatures = await this.db
+      .selectFrom('tenant_features')
+      .innerJoin('platform_features', 'platform_features.id', 'tenant_features.feature_id')
+      .select([
+        'tenant_features.tenant_id',
+        'platform_features.slug as feature_slug',
+        'tenant_features.is_enabled as enabled',
+      ])
+      .where('tenant_features.tenant_id', '=', tenantId)
+      .execute();
+    
+    console.log('[DEBUG] Database state after update:');
+    updatedFeatures.forEach(f => {
+      console.log(`  tenant_id: ${f.tenant_id}, feature_slug: ${f.feature_slug}, enabled: ${f.enabled}`);
+    });
 
     return this.getTenantFeatures(tenantId);
   }

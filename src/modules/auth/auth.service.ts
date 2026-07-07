@@ -51,9 +51,13 @@ export class AuthService {
   async login(dto: LoginDto, tenantId: number) {
     const user = await this.findUserForLogin(dto, tenantId);
     const token = await this.signUser(user);
+    
+    // Get enabled features for the user's tenant
+    const userDto = await this.toAuthUserDto(user);
+    
     return {
       token,
-      user: this.toAuthUserDto(user),
+      user: userDto,
     };
   }
 
@@ -132,6 +136,59 @@ export class AuthService {
     is_platform_admin: boolean | null;
     tenant_id: number | null;
   }): Promise<string> {
+    console.log('[DEBUG] signUser - user.tenant_id:', user.tenant_id);
+    console.log('[DEBUG] signUser - user.is_platform_admin:', user.is_platform_admin);
+    
+    let enabledFeatures: string[] = [];
+    if (!user.is_platform_admin && user.tenant_id) {
+      const features = await this.db
+        .selectFrom('tenant_features')
+        .innerJoin(
+          'platform_features',
+          'platform_features.id',
+          'tenant_features.feature_id',
+        )
+        .select('platform_features.slug')
+        .where('tenant_features.tenant_id', '=', user.tenant_id)
+        .where('tenant_features.is_enabled', '=', true)
+        .where('platform_features.is_active', '=', true)
+        .execute();
+
+      enabledFeatures = features.map((f) => f.slug);
+      console.log('[DEBUG] signUser - queried features from DB:', enabledFeatures);
+    }
+
+    const roleName = this.rolesLookup.getNameById(user.role_id);
+
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      roleId: user.role_id,
+      roleName: roleName ?? null,
+      tenantId: user.tenant_id,
+      isPlatformAdmin: user.is_platform_admin || false,
+      enabledFeatures,
+    };
+
+    console.log('[DEBUG] JWT payload being signed:', JSON.stringify(payload, null, 2));
+
+    return this.jwtService.signAsync(payload);
+  }
+
+  private async toAuthUserDto(user: {
+    id: number;
+    email: string;
+    first_name: string | null;
+    last_name: string | null;
+    role_id: number;
+    is_platform_admin: boolean | null;
+    tenant_id: number | null;
+  }): Promise<AuthUserDto> {
+    const roleName = user.is_platform_admin
+      ? ROLE_SUPER_ADMIN
+      : this.rolesLookup.getNameById(user.role_id) ?? ROLE_CUSTOMER;
+
+    // Fetch enabled features for non-super-admin users
     let enabledFeatures: string[] = [];
     if (!user.is_platform_admin && user.tenant_id) {
       const features = await this.db
@@ -150,33 +207,7 @@ export class AuthService {
       enabledFeatures = features.map((f) => f.slug);
     }
 
-    const roleName = this.rolesLookup.getNameById(user.role_id);
-
-    const payload = {
-      sub: user.id,
-      email: user.email,
-      roleId: user.role_id,
-      roleName: roleName ?? null,
-      tenantId: user.tenant_id,
-      isPlatformAdmin: user.is_platform_admin || false,
-      enabledFeatures,
-    };
-
-    return this.jwtService.signAsync(payload);
-  }
-
-  private toAuthUserDto(user: {
-    id: number;
-    email: string;
-    first_name: string | null;
-    last_name: string | null;
-    role_id: number;
-    is_platform_admin: boolean | null;
-    tenant_id: number | null;
-  }): AuthUserDto {
-    const roleName = user.is_platform_admin
-      ? ROLE_SUPER_ADMIN
-      : this.rolesLookup.getNameById(user.role_id) ?? ROLE_CUSTOMER;
+    console.log('[DEBUG] toAuthUserDto - user.tenant_id:', user.tenant_id, '- enabledFeatures:', enabledFeatures);
 
     return {
       id: user.id,
@@ -187,6 +218,7 @@ export class AuthService {
       roleId: user.role_id,
       tenantId: user.tenant_id,
       isPlatformAdmin: !!user.is_platform_admin,
+      enabledFeatures,
     };
   }
 }

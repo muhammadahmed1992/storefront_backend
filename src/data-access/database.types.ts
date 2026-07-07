@@ -299,6 +299,7 @@ export interface ProductVariantAttributeValues {
 
 export interface ProductVariants {
   created_at: Generated<Timestamp | null>;
+  discount_percent: Numeric | null;
   id: Generated<number>;
   is_active: Generated<boolean | null>;
   product_id: number;

@@ -24,7 +24,7 @@ import { CreatePromoCodeDto, UpdatePromoCodeDto, PromoCodeResponseDto } from './
 @Controller('promotions')
 @UseGuards(JwtAuthGuard, FeatureGuard)
 @TenantAdminAuth()
-@RequireFeature('discounts')
+@RequireFeature('promotions')
 export class PromotionsController {
   constructor(private readonly promotionsService: PromotionsService) {}
 

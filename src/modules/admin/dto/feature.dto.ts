@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsBoolean } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsBoolean, IsArray, ValidateNested, IsNumber } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateFeatureDto {
   @ApiProperty({ example: 'advanced_search', description: 'Unique feature slug' })
@@ -57,13 +58,20 @@ export class FeatureResponseDto {
 
 export class TenantFeatureDto {
   @ApiProperty({ example: 1, description: 'Feature ID' })
+  @IsNumber()
+  @IsNotEmpty()
   feature_id: number;
 
   @ApiProperty({ example: true, description: 'Is feature enabled for tenant' })
+  @IsBoolean()
+  @IsNotEmpty()
   is_enabled: boolean;
 }
 
 export class UpdateTenantFeaturesDto {
   @ApiProperty({ type: [TenantFeatureDto], description: 'Array of features to enable/disable' })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => TenantFeatureDto)
   features: TenantFeatureDto[];
 }

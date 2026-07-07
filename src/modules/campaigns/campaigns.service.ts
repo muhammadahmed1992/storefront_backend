@@ -11,13 +11,35 @@ export class CampaignsService extends BaseRepository {
     super(db);
   }
 
+  private mapToResponse(row: any): CampaignResponseDto {
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description,
+      type: row.type,
+      code: row.code,
+      discountType: row.discount_type,
+      discountValue: row.discount_value,
+      minOrderAmount: row.min_order_amount,
+      maxDiscountAmount: row.max_discount_amount,
+      validFrom: row.valid_from,
+      validUntil: row.valid_until,
+      isActive: row.is_active ?? true,
+      targetType: row.target_type,
+      targetId: row.target_id,
+      createdAt: row.created_at,
+    };
+  }
+
   async findAll(): Promise<CampaignResponseDto[]> {
-    return await this.db
+    const rows = await this.db
       .selectFrom('marketing_campaigns')
       .selectAll()
       .where('tenant_id', '=', this.tenantId)
       .orderBy('created_at', 'desc')
       .execute();
+    
+    return rows.map(row => this.mapToResponse(row));
   }
 
   async findById(id: number): Promise<CampaignResponseDto> {
@@ -32,7 +54,7 @@ export class CampaignsService extends BaseRepository {
       throw new NotFoundException(`Campaign with ID ${id} not found`);
     }
 
-    return campaign as CampaignResponseDto;
+    return this.mapToResponse(campaign);
   }
 
   async create(dto: CreateCampaignDto): Promise<CampaignResponseDto> {
@@ -71,7 +93,7 @@ export class CampaignsService extends BaseRepository {
       .returningAll()
       .executeTakeFirstOrThrow();
 
-    return campaign as CampaignResponseDto;
+    return this.mapToResponse(campaign);
   }
 
   async update(id: number, dto: UpdateCampaignDto): Promise<CampaignResponseDto> {
@@ -99,7 +121,7 @@ export class CampaignsService extends BaseRepository {
       throw new NotFoundException(`Campaign with ID ${id} not found`);
     }
 
-    return updated as CampaignResponseDto;
+    return this.mapToResponse(updated);
   }
 
   async delete(id: number): Promise<void> {

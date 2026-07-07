@@ -386,6 +386,7 @@ export class ProductsRepository extends BaseRepository {
         sku,
         selling_price: String(variant.price),
         trade_price: variant.tradePrice != null ? String(variant.tradePrice) : null,
+        discount_percent: variant.discountPercent != null ? String(variant.discountPercent) : null,
         stock_quantity: variant.stockQuantity ?? 0,
         is_active: variant.isActive ?? true,
       })
@@ -435,6 +436,9 @@ export class ProductsRepository extends BaseRepository {
             sku,
             selling_price: String(v.price),
             trade_price: v.tradePrice != null ? String(v.tradePrice) : null,
+            discount_percent: v.discountPercent !== undefined
+              ? (v.discountPercent != null ? String(v.discountPercent) : null)
+              : undefined,
             stock_quantity: v.stockQuantity,
             is_active: v.isActive,
           })

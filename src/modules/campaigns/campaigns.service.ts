@@ -86,7 +86,7 @@ export class CampaignsService extends BaseRepository {
         max_discount_amount: dto.maxDiscountAmount ? String(dto.maxDiscountAmount) : null,
         valid_from: dto.validFrom,
         valid_until: dto.validUntil,
-        is_active: true,
+        is_active: dto.isActive !== undefined ? dto.isActive : true,
         target_type: dto.targetType || 'all',
         target_id: dto.targetId || null,
       })

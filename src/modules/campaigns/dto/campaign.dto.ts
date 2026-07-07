@@ -55,6 +55,11 @@ export class CreateCampaignDto {
   @IsDate()
   validUntil: Date;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+
   @ApiPropertyOptional({ enum: ['all', 'category', 'product'] })
   @IsOptional()
   @IsString()

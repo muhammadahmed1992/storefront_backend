@@ -271,8 +271,6 @@ export interface Products {
   created_at: Generated<Timestamp | null>;
   deleted_at: Timestamp | null;
   description: string | null;
-  discount_enabled: Generated<boolean>;
-  discount_percent: Numeric | null;
   id: Generated<number>;
   is_active: Generated<boolean | null>;
   name: string;

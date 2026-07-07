@@ -42,9 +42,6 @@ export class ProductsRepository extends BaseRepository {
           brand_id: dto.brandId,
           is_active: dto.isActive ?? true,
           show_mrp: dto.showMrp ?? false,
-          discount_enabled: dto.discountEnabled ?? false,
-          discount_percent:
-            dto.discountPercent != null ? String(dto.discountPercent) : null,
         })
         .returning('id')
         .executeTakeFirstOrThrow();
@@ -93,13 +90,6 @@ export class ProductsRepository extends BaseRepository {
           brand_id: dto.brandId ?? existing.brand_id,
           is_active: dto.isActive ?? existing.is_active,
           show_mrp: dto.showMrp ?? existing.show_mrp,
-          discount_enabled: dto.discountEnabled ?? existing.discount_enabled,
-          discount_percent:
-            dto.discountPercent !== undefined
-              ? dto.discountPercent != null
-                ? String(dto.discountPercent)
-                : null
-              : existing.discount_percent,
           updated_at: new Date(),
         })
         .where('id', '=', id)
@@ -170,8 +160,6 @@ export class ProductsRepository extends BaseRepository {
         'b.name as brand_name',
         'p.is_active',
         'p.show_mrp',
-        'p.discount_enabled',
-        'p.discount_percent',
         'p.created_at',
       ])
       .where('p.id', '=', id)
@@ -285,7 +273,6 @@ export class ProductsRepository extends BaseRepository {
         'p.brand_id',
         'b.name as brand_name',
         'p.is_active',
-        'p.discount_enabled',
         'img.image_url as primary_image_url',
         sql<number>`(
           SELECT COUNT(*)::int FROM product_variants pv

@@ -5,10 +5,8 @@ import {
   IsBoolean,
   IsInt,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
-  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -48,22 +46,10 @@ export class CreateProductDto {
   @IsBoolean()
   isActive?: boolean;
 
-  @ApiPropertyOptional({ default: false })
+  @ApiPropertyOptional({ default: false, description: 'Legacy display flag for reference pricing' })
   @IsOptional()
   @IsBoolean()
   showMrp?: boolean;
-
-  @ApiPropertyOptional({ default: false })
-  @IsOptional()
-  @IsBoolean()
-  discountEnabled?: boolean;
-
-  @ApiPropertyOptional({ description: 'Product-level % off selling price when discount enabled' })
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  @Max(100)
-  discountPercent?: number;
 
   @ApiPropertyOptional({ type: [ProductAttributeDto], default: [] })
   @IsOptional()

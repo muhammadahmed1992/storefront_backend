@@ -1,6 +1,6 @@
 import { Kysely, sql } from 'kysely';
 
-/** Product-level discount % — applied when discount_enabled (feature-gated later). */
+/** Product-level discount % (superseded by variant-level discounts; removed in 20260707000000). */
 export async function up(db: Kysely<any>): Promise<void> {
   const { rows } = await sql<{ exists: boolean }>`
     SELECT EXISTS (

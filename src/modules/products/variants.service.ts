@@ -20,11 +20,6 @@ export class VariantsService {
 
     const flags = {
       showMrp: product.product.show_mrp ?? false,
-      discountEnabled: product.product.discount_enabled ?? false,
-      discountPercent:
-        product.product.discount_percent != null
-          ? Number(product.product.discount_percent)
-          : null,
     };
 
     return product.variants.map((v) =>

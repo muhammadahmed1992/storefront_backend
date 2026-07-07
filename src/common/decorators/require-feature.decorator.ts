@@ -19,10 +19,5 @@ export const FEATURE_KEY = 'feature';
  * - discounts
  * - coupons
  * - campaigns
- * - product_ingredients
- * - product_specifications
- * - reviews_ratings
- * - wishlist
- * - advanced_analytics
  */
 export const RequireFeature = (feature: string) => SetMetadata(FEATURE_KEY, feature);

@@ -1,14 +1,14 @@
 /**
- * Computes customer-facing final price from selling price and optional product-level discount %.
+ * Computes customer-facing final price from selling price and variant-level discount %.
+ * Single source of truth: product_variants.discount_percent
  * Does not persist — storefront/checkout re-validates server-side.
  */
 export function computeFinalPrice(
   sellingPrice: number,
-  discountEnabled: boolean,
   discountPercent: number | null | undefined,
 ): number {
   const price = Number(sellingPrice);
-  if (!discountEnabled || discountPercent == null || discountPercent <= 0) {
+  if (discountPercent == null || discountPercent <= 0) {
     return roundMoney(price);
   }
   const pct = Math.min(100, Number(discountPercent));

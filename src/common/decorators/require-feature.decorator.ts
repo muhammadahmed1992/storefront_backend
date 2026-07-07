@@ -7,7 +7,7 @@ export const FEATURE_KEY = 'feature';
  * 
  * Usage:
  * @RequireFeature('discounts')
- * @RequireFeature('coupons')
+ * @RequireFeature('promotions')
  * @RequireFeature('campaigns')
  * 
  * Must be used with FeatureGuard:
@@ -17,7 +17,7 @@ export const FEATURE_KEY = 'feature';
  * 
  * Available features:
  * - discounts
- * - coupons
+ * - promotions
  * - campaigns
  */
 export const RequireFeature = (feature: string) => SetMetadata(FEATURE_KEY, feature);

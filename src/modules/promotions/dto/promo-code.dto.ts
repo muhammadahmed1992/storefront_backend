@@ -41,6 +41,11 @@ export class CreatePromoCodeDto {
   @Type(() => Date)
   @IsDate()
   validUntil?: Date;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
 }
 
 export class UpdatePromoCodeDto {

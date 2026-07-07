@@ -77,7 +77,7 @@ export class PromotionsService extends BaseRepository {
         used_count: 0,
         valid_from: dto.validFrom || null,
         valid_until: dto.validUntil || null,
-        is_active: true,
+        is_active: dto.isActive !== undefined ? dto.isActive : true,
       })
       .returningAll()
       .executeTakeFirstOrThrow();

@@ -114,9 +114,9 @@ export async function up(db: Kysely<any>): Promise<void> {
         is_active: true,
       },
       {
-        name: 'Coupons',
-        slug: 'coupons',
-        description: 'Enable coupon code system for promotional offers',
+        name: 'Promotions',
+        slug: 'promotions',
+        description: 'Enable promo code system for promotional offers',
         is_active: true,
       },
       {

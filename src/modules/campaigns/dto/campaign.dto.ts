@@ -1,6 +1,29 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsNumber, IsDate, IsBoolean, IsOptional, IsIn, Min } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsNumber,
+  IsDate,
+  IsBoolean,
+  IsOptional,
+  IsIn,
+  Min,
+  IsArray,
+  IsInt,
+  ValidateIf,
+  ArrayNotEmpty,
+} from 'class-validator';
 import { Type } from 'class-transformer';
+
+export const CAMPAIGN_TARGET_TYPES = [
+  'store',
+  'categories',
+  'brands',
+  'products',
+  'variants',
+] as const;
+
+export type CampaignTargetType = (typeof CAMPAIGN_TARGET_TYPES)[number];
 
 export class CreateCampaignDto {
   @ApiProperty()
@@ -60,16 +83,39 @@ export class CreateCampaignDto {
   @IsBoolean()
   isActive?: boolean;
 
-  @ApiPropertyOptional({ enum: ['all', 'category', 'product'] })
+  @ApiPropertyOptional({ enum: CAMPAIGN_TARGET_TYPES, default: 'store' })
   @IsOptional()
   @IsString()
-  @IsIn(['all', 'category', 'product'])
-  targetType?: string;
+  @IsIn([...CAMPAIGN_TARGET_TYPES])
+  targetType?: CampaignTargetType;
 
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsNumber()
-  targetId?: number;
+  @ApiPropertyOptional({ type: [Number] })
+  @ValidateIf((dto) => dto.targetType === 'categories')
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  categoryIds?: number[];
+
+  @ApiPropertyOptional({ type: [Number] })
+  @ValidateIf((dto) => dto.targetType === 'brands')
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  brandIds?: number[];
+
+  @ApiPropertyOptional({ type: [Number] })
+  @ValidateIf((dto) => dto.targetType === 'products')
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  productIds?: number[];
+
+  @ApiPropertyOptional({ type: [Number] })
+  @ValidateIf((dto) => dto.targetType === 'variants')
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  variantIds?: number[];
 }
 
 export class UpdateCampaignDto {
@@ -123,6 +169,40 @@ export class UpdateCampaignDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ enum: CAMPAIGN_TARGET_TYPES })
+  @IsOptional()
+  @IsString()
+  @IsIn([...CAMPAIGN_TARGET_TYPES])
+  targetType?: CampaignTargetType;
+
+  @ApiPropertyOptional({ type: [Number] })
+  @ValidateIf((dto) => dto.targetType === 'categories')
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  categoryIds?: number[];
+
+  @ApiPropertyOptional({ type: [Number] })
+  @ValidateIf((dto) => dto.targetType === 'brands')
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  brandIds?: number[];
+
+  @ApiPropertyOptional({ type: [Number] })
+  @ValidateIf((dto) => dto.targetType === 'products')
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  productIds?: number[];
+
+  @ApiPropertyOptional({ type: [Number] })
+  @ValidateIf((dto) => dto.targetType === 'variants')
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsInt({ each: true })
+  variantIds?: number[];
 }
 
 export class CampaignResponseDto {
@@ -139,6 +219,9 @@ export class CampaignResponseDto {
   validUntil: Date;
   isActive: boolean;
   targetType: string;
-  targetId: number | null;
+  categoryIds: number[];
+  brandIds: number[];
+  productIds: number[];
+  variantIds: number[];
   createdAt: Date;
 }

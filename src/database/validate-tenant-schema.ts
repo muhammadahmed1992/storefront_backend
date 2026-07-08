@@ -27,6 +27,10 @@ const TENANT_SCOPED_TABLES = [
   'promo_codes',
   'variant_additional_contents',
   'marketing_campaigns',
+  'campaign_category_targets',
+  'campaign_brand_targets',
+  'campaign_product_targets',
+  'campaign_variant_targets',
   'product_reviews',
   'admin_notifications',
 ];

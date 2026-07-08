@@ -17,6 +17,7 @@ import {
 } from './dto/campaign.dto';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
+type EntityTargetType = 'category' | 'brand' | 'product' | 'variant';
 
 interface CampaignTargets {
   categoryIds: number[];
@@ -25,10 +26,52 @@ interface CampaignTargets {
   variantIds: number[];
 }
 
+const ENTITY_BY_CAMPAIGN_TARGET: Record<
+  Exclude<CampaignTargetType, 'store'>,
+  EntityTargetType
+> = {
+  categories: 'category',
+  brands: 'brand',
+  products: 'product',
+  variants: 'variant',
+};
+
+const IDS_BY_CAMPAIGN_TARGET: Record<
+  Exclude<CampaignTargetType, 'store'>,
+  keyof Pick<
+    CreateCampaignDto,
+    'categoryIds' | 'brandIds' | 'productIds' | 'variantIds'
+  >
+> = {
+  categories: 'categoryIds',
+  brands: 'brandIds',
+  products: 'productIds',
+  variants: 'variantIds',
+};
+
+const RESPONSE_KEY_BY_ENTITY: Record<
+  EntityTargetType,
+  keyof CampaignTargets
+> = {
+  category: 'categoryIds',
+  brand: 'brandIds',
+  product: 'productIds',
+  variant: 'variantIds',
+};
+
 @Injectable()
 export class CampaignsService extends BaseRepository {
   constructor(@Inject(DATABASE_CONNECTION) db: Kysely<DB>) {
     super(db);
+  }
+
+  private emptyTargets(): CampaignTargets {
+    return {
+      categoryIds: [],
+      brandIds: [],
+      productIds: [],
+      variantIds: [],
+    };
   }
 
   private mapToResponse(row: any, targets: CampaignTargets): CampaignResponseDto {
@@ -66,6 +109,18 @@ export class CampaignsService extends BaseRepository {
     return legacyMap[targetType ?? ''] ?? (targetType as CampaignTargetType) ?? 'store';
   }
 
+  private getTargetIds(
+    targetType: CampaignTargetType,
+    dto: Pick<
+      CreateCampaignDto,
+      'categoryIds' | 'brandIds' | 'productIds' | 'variantIds'
+    >,
+  ): number[] {
+    if (targetType === 'store') return [];
+    const key = IDS_BY_CAMPAIGN_TARGET[targetType];
+    return dto[key] ?? [];
+  }
+
   private async loadTargetsForCampaigns(
     campaignIds: number[],
   ): Promise<Map<number, CampaignTargets>> {
@@ -73,52 +128,21 @@ export class CampaignsService extends BaseRepository {
     if (!campaignIds.length) return map;
 
     for (const id of campaignIds) {
-      map.set(id, {
-        categoryIds: [],
-        brandIds: [],
-        productIds: [],
-        variantIds: [],
-      });
+      map.set(id, this.emptyTargets());
     }
 
-    const [categories, brands, products, variants] = await Promise.all([
-      this.db
-        .selectFrom('campaign_category_targets')
-        .select(['campaign_id', 'category_id'])
-        .where('tenant_id', '=', this.tenantId)
-        .where('campaign_id', 'in', campaignIds)
-        .execute(),
-      this.db
-        .selectFrom('campaign_brand_targets')
-        .select(['campaign_id', 'brand_id'])
-        .where('tenant_id', '=', this.tenantId)
-        .where('campaign_id', 'in', campaignIds)
-        .execute(),
-      this.db
-        .selectFrom('campaign_product_targets')
-        .select(['campaign_id', 'product_id'])
-        .where('tenant_id', '=', this.tenantId)
-        .where('campaign_id', 'in', campaignIds)
-        .execute(),
-      this.db
-        .selectFrom('campaign_variant_targets')
-        .select(['campaign_id', 'variant_id'])
-        .where('tenant_id', '=', this.tenantId)
-        .where('campaign_id', 'in', campaignIds)
-        .execute(),
-    ]);
+    const rows = await this.db
+      .selectFrom('campaign_targets')
+      .select(['campaign_id', 'target_type', 'target_id'])
+      .where('tenant_id', '=', this.tenantId)
+      .where('campaign_id', 'in', campaignIds)
+      .execute();
 
-    for (const row of categories) {
-      map.get(row.campaign_id)?.categoryIds.push(row.category_id);
-    }
-    for (const row of brands) {
-      map.get(row.campaign_id)?.brandIds.push(row.brand_id);
-    }
-    for (const row of products) {
-      map.get(row.campaign_id)?.productIds.push(row.product_id);
-    }
-    for (const row of variants) {
-      map.get(row.campaign_id)?.variantIds.push(row.variant_id);
+    for (const row of rows) {
+      const bucket = RESPONSE_KEY_BY_ENTITY[row.target_type as EntityTargetType];
+      if (bucket) {
+        map.get(row.campaign_id)?.[bucket].push(row.target_id);
+      }
     }
 
     return map;
@@ -133,16 +157,8 @@ export class CampaignsService extends BaseRepository {
   ) {
     if (targetType === 'store') return;
 
-    const requiredIds =
-      targetType === 'categories'
-        ? dto.categoryIds
-        : targetType === 'brands'
-          ? dto.brandIds
-          : targetType === 'products'
-            ? dto.productIds
-            : dto.variantIds;
-
-    if (!requiredIds?.length) {
+    const requiredIds = this.getTargetIds(targetType, dto);
+    if (!requiredIds.length) {
       throw new BadRequestException(
         `At least one target is required for targetType "${targetType}"`,
       );
@@ -203,22 +219,7 @@ export class CampaignsService extends BaseRepository {
 
   private async clearTargets(db: DbOrTrx, campaignId: number) {
     await db
-      .deleteFrom('campaign_category_targets')
-      .where('tenant_id', '=', this.tenantId)
-      .where('campaign_id', '=', campaignId)
-      .execute();
-    await db
-      .deleteFrom('campaign_brand_targets')
-      .where('tenant_id', '=', this.tenantId)
-      .where('campaign_id', '=', campaignId)
-      .execute();
-    await db
-      .deleteFrom('campaign_product_targets')
-      .where('tenant_id', '=', this.tenantId)
-      .where('campaign_id', '=', campaignId)
-      .execute();
-    await db
-      .deleteFrom('campaign_variant_targets')
+      .deleteFrom('campaign_targets')
       .where('tenant_id', '=', this.tenantId)
       .where('campaign_id', '=', campaignId)
       .execute();
@@ -234,63 +235,23 @@ export class CampaignsService extends BaseRepository {
     >,
   ) {
     await this.clearTargets(db, campaignId);
-
     if (targetType === 'store') return;
 
-    if (targetType === 'categories' && dto.categoryIds?.length) {
-      await db
-        .insertInto('campaign_category_targets')
-        .values(
-          dto.categoryIds.map((categoryId) => ({
-            tenant_id: this.tenantId,
-            campaign_id: campaignId,
-            category_id: categoryId,
-          })),
-        )
-        .execute();
-      return;
-    }
+    const entityType = ENTITY_BY_CAMPAIGN_TARGET[targetType];
+    const targetIds = this.getTargetIds(targetType, dto);
+    if (!targetIds.length) return;
 
-    if (targetType === 'brands' && dto.brandIds?.length) {
-      await db
-        .insertInto('campaign_brand_targets')
-        .values(
-          dto.brandIds.map((brandId) => ({
-            tenant_id: this.tenantId,
-            campaign_id: campaignId,
-            brand_id: brandId,
-          })),
-        )
-        .execute();
-      return;
-    }
-
-    if (targetType === 'products' && dto.productIds?.length) {
-      await db
-        .insertInto('campaign_product_targets')
-        .values(
-          dto.productIds.map((productId) => ({
-            tenant_id: this.tenantId,
-            campaign_id: campaignId,
-            product_id: productId,
-          })),
-        )
-        .execute();
-      return;
-    }
-
-    if (targetType === 'variants' && dto.variantIds?.length) {
-      await db
-        .insertInto('campaign_variant_targets')
-        .values(
-          dto.variantIds.map((variantId) => ({
-            tenant_id: this.tenantId,
-            campaign_id: campaignId,
-            variant_id: variantId,
-          })),
-        )
-        .execute();
-    }
+    await db
+      .insertInto('campaign_targets')
+      .values(
+        targetIds.map((targetId) => ({
+          tenant_id: this.tenantId,
+          campaign_id: campaignId,
+          target_type: entityType,
+          target_id: targetId,
+        })),
+      )
+      .execute();
   }
 
   async findAll(): Promise<CampaignResponseDto[]> {
@@ -304,12 +265,7 @@ export class CampaignsService extends BaseRepository {
     const targetMap = await this.loadTargetsForCampaigns(rows.map((row) => row.id));
 
     return rows.map((row) =>
-      this.mapToResponse(row, targetMap.get(row.id) ?? {
-        categoryIds: [],
-        brandIds: [],
-        productIds: [],
-        variantIds: [],
-      }),
+      this.mapToResponse(row, targetMap.get(row.id) ?? this.emptyTargets()),
     );
   }
 
@@ -328,12 +284,7 @@ export class CampaignsService extends BaseRepository {
     const targetMap = await this.loadTargetsForCampaigns([campaign.id]);
     return this.mapToResponse(
       campaign,
-      targetMap.get(campaign.id) ?? {
-        categoryIds: [],
-        brandIds: [],
-        productIds: [],
-        variantIds: [],
-      },
+      targetMap.get(campaign.id) ?? this.emptyTargets(),
     );
   }
 

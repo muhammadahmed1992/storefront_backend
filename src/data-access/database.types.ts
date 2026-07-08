@@ -129,28 +129,13 @@ export interface CategoryBrands {
   tenant_id: number;
 }
 
-export interface CampaignBrandTargets {
-  brand_id: number;
+export interface CampaignTargets {
   campaign_id: number;
+  created_at: Generated<Timestamp>;
+  id: Generated<number>;
+  target_id: number;
+  target_type: string;
   tenant_id: number;
-}
-
-export interface CampaignCategoryTargets {
-  campaign_id: number;
-  category_id: number;
-  tenant_id: number;
-}
-
-export interface CampaignProductTargets {
-  campaign_id: number;
-  product_id: number;
-  tenant_id: number;
-}
-
-export interface CampaignVariantTargets {
-  campaign_id: number;
-  tenant_id: number;
-  variant_id: number;
 }
 
 export interface Currency {
@@ -411,10 +396,7 @@ export interface DB {
   attribute_types: AttributeTypes;
   attribute_values: AttributeValues;
   brands: Brands;
-  campaign_brand_targets: CampaignBrandTargets;
-  campaign_category_targets: CampaignCategoryTargets;
-  campaign_product_targets: CampaignProductTargets;
-  campaign_variant_targets: CampaignVariantTargets;
+  campaign_targets: CampaignTargets;
   cart_items: CartItems;
   categories: Categories;
   category_brands: CategoryBrands;

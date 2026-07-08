@@ -16,12 +16,14 @@ import {
 } from './dto/feature.dto';
 import { RolesLookupService } from '@Common/services/roles-lookup.service';
 import { ROLE_TENANT_ADMIN } from '@Common/constants/roles.constants';
+import { TenantDomainCacheService } from '@DataAccess/tenant-context/tenant-domain-cache.service';
 
 @Injectable()
 export class AdminService {
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
     private readonly rolesLookup: RolesLookupService,
+    private readonly tenantDomainCache: TenantDomainCacheService,
   ) {}
 
   // ==================== TENANT MANAGEMENT ====================
@@ -112,6 +114,8 @@ export class AdminService {
         .execute();
     }
 
+    await this.tenantDomainCache.resolve(tenant.domain_identifier);
+
     return tenant;
   }
 
@@ -140,10 +144,17 @@ export class AdminService {
       .returning(['id', 'name', 'storage_key', 'domain_identifier', 'is_active', 'created_at'])
       .executeTakeFirstOrThrow();
 
+    this.tenantDomainCache.invalidate(existing.domain_identifier);
+    if (dto.domain_identifier && dto.domain_identifier !== existing.domain_identifier) {
+      this.tenantDomainCache.invalidate(dto.domain_identifier);
+    }
+
     return updated;
   }
 
   async deleteTenant(id: number): Promise<void> {
+    const existing = await this.getTenantById(id);
+
     const result = await this.db
       .deleteFrom('tenants')
       .where('id', '=', id)
@@ -152,6 +163,8 @@ export class AdminService {
     if (result.numDeletedRows === 0n) {
       throw new NotFoundException(`Tenant with ID ${id} not found`);
     }
+
+    this.tenantDomainCache.invalidate(existing.domain_identifier);
   }
 
   // ==================== PLATFORM FEATURES MANAGEMENT ====================
@@ -307,6 +320,8 @@ export class AdminService {
     updatedFeatures.forEach(f => {
       console.log(`  tenant_id: ${f.tenant_id}, feature_slug: ${f.feature_slug}, enabled: ${f.enabled}`);
     });
+
+    this.tenantDomainCache.invalidateByTenantId(tenantId);
 
     return this.getTenantFeatures(tenantId);
   }

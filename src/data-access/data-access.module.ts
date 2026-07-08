@@ -5,6 +5,7 @@ import { Kysely, PostgresDialect } from 'kysely';
 import cookieParser from 'cookie-parser';
 import { DATABASE_CONNECTION } from './database.constants';
 import { TenantContextMiddleware } from './tenant-context/tenant-context.middleware';
+import { TenantDomainCacheService } from './tenant-context/tenant-domain-cache.service';
 import { DB } from './database.types'; // 1. Ensure DB type is imported here
 import { TenantTestController } from './tenant-test.controller';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -22,7 +23,9 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
     }),
   ],
   providers: [
-      {
+    TenantDomainCacheService,
+    TenantContextMiddleware,
+    {
         provide: DATABASE_CONNECTION,
         inject: [ConfigService],
         useFactory: (configService: ConfigService) => {
@@ -46,7 +49,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
       },
     ],
   controllers: [TenantTestController],
-  exports: [DATABASE_CONNECTION, JwtModule],
+  exports: [DATABASE_CONNECTION, JwtModule, TenantDomainCacheService],
 })
 export class DataAccessModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

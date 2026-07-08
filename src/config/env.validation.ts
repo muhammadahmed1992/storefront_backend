@@ -52,7 +52,20 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
-  CORS_ORIGIN?: string = 'http://localhost:3000';
+  CORS_ORIGIN?: string;
+
+  @IsString()
+  @IsOptional()
+  CORS_EXTRA_ORIGINS?: string;
+
+  @IsString()
+  @IsOptional()
+  CORS_DEV_ORIGINS?: string;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(1000)
+  TENANT_DOMAIN_CACHE_TTL_MS?: number = 60_000;
 
   @IsNumber()
   @IsOptional()

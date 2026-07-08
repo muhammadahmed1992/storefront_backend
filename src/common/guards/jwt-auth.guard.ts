@@ -1,5 +1,5 @@
 // src/common/guards/jwt-auth.guard.ts
-import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 
@@ -47,9 +47,11 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Tenant context must be established before executing authenticated queries.');
       }
 
-      // Isolation Cross-check: Stop cross-tenant token pollution attacks
+      // Isolation cross-check: stop cross-tenant token reuse on another domain
       if (payload.tenantId !== tenant.id) {
-        throw new UnauthorizedException('Token credentials are not valid for this storefront partition.');
+        throw new ForbiddenException(
+          'Token credentials are not valid for this storefront partition.',
+        );
       }
 
       // Append verified payload data
@@ -66,7 +68,10 @@ export class JwtAuthGuard implements CanActivate {
       console.log('[DEBUG] JwtAuthGuard - Tenant admin user object:', (request as any).user);
 
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof ForbiddenException || error instanceof UnauthorizedException) {
+        throw error;
+      }
       throw new UnauthorizedException('Your storefront session signature is invalid or expired.');
     }
   }

@@ -5,6 +5,7 @@ import { AppModule } from './app.module';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { CorsOriginValidator } from './common/services/cors-origin.validator';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
@@ -17,6 +18,8 @@ async function bootstrap() {
       logger: ['error', 'warn', 'log', 'debug', 'verbose'],
     });
 
+    const corsOriginValidator = app.get(CorsOriginValidator);
+
     // 1. Cookie parser for JWT refresh tokens
     app.use(cookieParser());
 
@@ -25,15 +28,14 @@ async function bootstrap() {
       prefix: '/',
     });
 
-    // 2. CORS configuration
-    const corsOrigins = process.env.CORS_ORIGIN?.split(',') || [
-      'http://localhost:8080',
-      'http://localhost:3002',
-      'http://localhost:3000',
-      '*',
-    ];
+    // 2. Dynamic CORS — origins validated against registered tenant domains
     app.enableCors({
-      origin: corsOrigins,
+      origin: (origin, callback) => {
+        corsOriginValidator
+          .validateOrigin(origin)
+          .then((allowed) => callback(null, allowed))
+          .catch(() => callback(null, false));
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: [

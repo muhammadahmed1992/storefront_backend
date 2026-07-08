@@ -1,87 +1,137 @@
-import { Injectable, NestMiddleware, NotFoundException, Inject, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NestMiddleware,
+  NotFoundException,
+  ForbiddenException,
+  Logger,
+} from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
-import { Kysely } from 'kysely';
-import { DATABASE_CONNECTION } from '../database.constants';
-import { DB } from '../database.types';
-import { tenantLocalStorage, TenantContextStore } from './tenant-context';
+import { TenantDomainCacheService } from './tenant-domain-cache.service';
+import { tenantLocalStorage } from './tenant-context';
+import { toRequestTenant, toTenantContextStore } from './cached-tenant.context';
+
+const OPERATIONAL_PATH_PREFIXES = ['/health', '/docs', '/docs-json'];
+
+function isOperationalPath(path: string): boolean {
+  const normalized = path.split('?')[0];
+  return OPERATIONAL_PATH_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
+  );
+}
+
+function parseOriginHostname(origin: string): string | null {
+  try {
+    return new URL(origin).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve tenant domain from request headers.
+ * Priority: x-tenant-domain → Origin hostname → Host
+ *
+ * Origin is required for browser CORS preflight (OPTIONS), which does not carry
+ * x-tenant-domain. Host often points at the API server (e.g. localhost:3000).
+ */
+function resolveDomainIdentifier(req: Request): string {
+  const explicit = req.headers['x-tenant-domain'];
+  if (explicit && typeof explicit === 'string') {
+    return explicit.split(':')[0].toLowerCase();
+  }
+
+  const origin = req.headers.origin;
+  if (origin && typeof origin === 'string') {
+    const originHostname = parseOriginHostname(origin);
+    if (originHostname) {
+      return originHostname;
+    }
+  }
+
+  const rawHost = req.headers.host;
+  if (!rawHost) {
+    throw new NotFoundException(
+      'Unable to resolve storefront tenant domain identifier.',
+    );
+  }
+  return (rawHost as string).split(':')[0].toLowerCase();
+}
+
+/**
+ * When multiple domain signals are present, they must agree.
+ */
+function assertDomainHeaderConsistency(req: Request, domainIdentifier: string): void {
+  const origin = req.headers.origin;
+  if (origin && typeof origin === 'string') {
+    const originHostname = parseOriginHostname(origin);
+    if (!originHostname) {
+      throw new ForbiddenException('Invalid Origin header.');
+    }
+    if (originHostname !== domainIdentifier) {
+      throw new ForbiddenException(
+        'Origin does not match the resolved tenant domain.',
+      );
+    }
+  }
+
+  const explicit = req.headers['x-tenant-domain'];
+  if (explicit && typeof explicit === 'string') {
+    const explicitDomain = explicit.split(':')[0].toLowerCase();
+    if (explicitDomain !== domainIdentifier) {
+      throw new ForbiddenException(
+        'x-tenant-domain does not match the resolved tenant domain.',
+      );
+    }
+  }
+}
 
 @Injectable()
 export class TenantContextMiddleware implements NestMiddleware {
   private readonly logger = new Logger('TenantMiddleware');
 
-  constructor(@Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>) {}
+  constructor(
+    private readonly tenantDomainCache: TenantDomainCacheService,
+  ) {}
 
   async use(req: Request, res: Response, next: NextFunction) {
     const startTime = Date.now();
     const { method, url, ip } = req;
+    const path = req.path || req.url?.split('?')[0] || '';
+
+    if (isOperationalPath(path)) {
+      return next();
+    }
 
     try {
-      const rawHost = req.headers['x-tenant-domain'] || req.headers.host;
+      const domainIdentifier = resolveDomainIdentifier(req);
 
-      this.logger.log(`→ [${method}] ${url} | IP: ${ip} | Host: ${rawHost || 'MISSING'}`);
+      this.logger.log(
+        `→ [${method}] ${url} | IP: ${ip} | Domain: ${domainIdentifier}`,
+      );
 
-      if (!rawHost) {
-        throw new NotFoundException(
-          'Unable to resolve storefront tenant domain identifier.',
-        );
-      }
+      assertDomainHeaderConsistency(req, domainIdentifier);
 
-      const domainIdentifier = (rawHost as string).split(':')[0].toLowerCase();
-
-      const tenant = await this.db
-        .selectFrom('tenants')
-        .select(['id', 'name', 'domain_identifier', 'storage_key', 'is_active'])
-        .where('domain_identifier', '=', domainIdentifier)
-        .executeTakeFirst();
+      const tenant = await this.tenantDomainCache.resolve(domainIdentifier);
 
       if (!tenant) {
         throw new NotFoundException(
-          `Storefront tenant domain "${domainIdentifier}" is not registered.`,
+          `Storefront tenant domain "${domainIdentifier}" is not registered or is inactive.`,
         );
       }
 
-      if (!tenant.is_active) {
-        throw new NotFoundException(
-          `The storefront tenant space "${domainIdentifier}" is temporarily deactivated.`,
-        );
-      }
-
-      const featureRows = await this.db
-        .selectFrom('tenant_features')
-        .innerJoin('platform_features', 'platform_features.id', 'tenant_features.feature_id')
-        .select('platform_features.slug')
-        .where('tenant_features.tenant_id', '=', tenant.id)
-        .where('tenant_features.is_enabled', '=', true)
-        .where('platform_features.is_active', '=', true)
-        .execute();
-
-      const enabledFeatureSlugs = featureRows.map((f) => f.slug);
-
-      const store: TenantContextStore = {
-        id: tenant.id,
-        domainIdentifier: tenant.domain_identifier,
-        storageKey: tenant.storage_key,
-        enabledFeatureSlugs,
-      };
-
-      (req as any).tenant = {
-        id: tenant.id,
-        name: tenant.name,
-        domain_identifier: tenant.domain_identifier,
-        storage_key: tenant.storage_key,
-        enabled_feature_slugs: enabledFeatureSlugs,
-      };
+      const store = toTenantContextStore(tenant);
+      (req as any).tenant = toRequestTenant(tenant);
 
       const duration = Date.now() - startTime;
       this.logger.log(
-        `✓ [${method}] ${url} | Tenant: ${tenant.name} (ID: ${tenant.id}) | Features: ${enabledFeatureSlugs.length} | Duration: ${duration}ms`,
+        `✓ [${method}] ${url} | Tenant: ${tenant.name} (ID: ${tenant.id}) | Features: ${tenant.enabledFeatureSlugs.length} | Duration: ${duration}ms`,
       );
 
       tenantLocalStorage.run(store, () => next());
     } catch (error) {
       const duration = Date.now() - startTime;
 
-      if (!(error instanceof NotFoundException)) {
+      if (!(error instanceof NotFoundException) && !(error instanceof ForbiddenException)) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         this.logger.error(
           `✖ [${method}] ${url} | Status: 500 | Duration: ${duration}ms | Error: ${errorMessage}`,

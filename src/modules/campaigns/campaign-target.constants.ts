@@ -17,6 +17,11 @@ export interface CampaignTargetIds {
   variantIds: number[];
 }
 
+/** Target ID arrays as sent on create/update DTOs (all optional). */
+export type CampaignTargetIdsInput = {
+  [K in keyof CampaignTargetIds]?: CampaignTargetIds[K];
+};
+
 export const ENTITY_BY_CAMPAIGN_TARGET: Record<
   Exclude<CampaignTargetType, 'store'>,
   EntityTargetType
@@ -84,7 +89,7 @@ export function dedupePositiveIntIds(ids: number[] | undefined): number[] {
 
 export function getTargetIdsForCampaignType(
   targetType: CampaignTargetType,
-  dto: CampaignTargetIds,
+  dto: CampaignTargetIdsInput,
 ): number[] {
   if (targetType === 'store') return [];
   const key = IDS_KEY_BY_CAMPAIGN_TARGET[targetType];

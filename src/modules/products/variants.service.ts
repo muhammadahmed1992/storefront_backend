@@ -70,6 +70,12 @@ export class VariantsService {
           : existing.trade_price != null
             ? Number(existing.trade_price)
             : undefined,
+      discountPercent:
+        dto.discountPercent !== undefined
+          ? dto.discountPercent
+          : existing.discount_percent != null
+            ? Number(existing.discount_percent)
+            : undefined,
       stockQuantity: dto.stockQuantity ?? existing.stock_quantity ?? 0,
       isActive: dto.isActive ?? existing.is_active ?? true,
       attributes: dto.attributes ?? [],

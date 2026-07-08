@@ -9,13 +9,8 @@ import { ApiTags, ApiOperation, ApiHeader, ApiBearerAuth } from '@nestjs/swagger
 import { AdminNavigationService } from './admin-navigation.service';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
-import { IsArray } from 'class-validator';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
-
-class SaveNavigationDto {
-  @IsArray()
-  items: unknown[];
-}
+import { SaveNavigationDto } from './dto/save-navigation.dto';
 
 @ApiTags('Admin - Tenant Navigation')
 @ApiBearerAuth('JWT-auth')

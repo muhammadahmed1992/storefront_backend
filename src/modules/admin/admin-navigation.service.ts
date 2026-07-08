@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, Inject } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
+import { NavigationItemDto } from './dto/save-navigation.dto';
 
 export const STOREFRONT_NAV_KEY = 'storefront_nav_v1';
 
@@ -30,44 +31,26 @@ export class AdminNavigationService {
     };
   }
 
-  async saveNavigation(tenantId: number, items: unknown) {
+  async saveNavigation(tenantId: number, items: NavigationItemDto[]) {
     if (!Array.isArray(items)) {
       throw new BadRequestException("Body 'items' must be a JSON array.");
     }
 
-    // Validate each item has required brand_id property
-    const validItems = items.filter(item => {
-      if (!item || typeof item !== 'object' || Array.isArray(item)) {
-        console.warn('[AdminNavigationService] Invalid item (not an object):', item);
-        return false;
-      }
-      if (!('brand_id' in item) || typeof item['brand_id'] !== 'number') {
-        console.warn('[AdminNavigationService] Invalid item (missing or invalid brand_id):', item);
-        return false;
-      }
-      return true;
-    });
-
-    console.log(`[AdminNavigationService] Validated ${validItems.length}/${items.length} items`);
-
-    if (validItems.length === 0 && items.length > 0) {
-      throw new BadRequestException('No valid navigation items provided (all items missing brand_id)');
-    }
-
-    // Use sql.raw with JSON.stringify for JSONB columns
-    const valueJson = sql`${JSON.stringify(validItems)}::jsonb`;
+    // app_settings.value_json is jsonb. The pg driver serializes JS Array values as
+    // PostgreSQL array literals ({...}), not JSON arrays — pass JSON text instead.
+    const valueJson = JSON.stringify(items);
 
     await this.db
       .insertInto('app_settings')
       .values({
         tenant_id: tenantId,
         key: STOREFRONT_NAV_KEY,
-        value_json: valueJson as any,
+        value_json: valueJson,
         updated_at: new Date(),
       })
       .onConflict((oc) =>
         oc.columns(['tenant_id', 'key']).doUpdateSet({
-          value_json: valueJson as any,
+          value_json: valueJson,
           updated_at: new Date(),
         }),
       )

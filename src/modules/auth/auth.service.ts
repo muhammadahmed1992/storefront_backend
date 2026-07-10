@@ -48,7 +48,7 @@ export class AuthService {
     }
   }
 
-  async login(dto: LoginDto, tenantId: number) {
+  async login(dto: LoginDto, tenantId: number | null) {
     const user = await this.findUserForLogin(dto, tenantId);
     const token = await this.signUser(user);
     
@@ -61,7 +61,7 @@ export class AuthService {
     };
   }
 
-  async getProfile(userId: number, tenantId: number): Promise<AuthUserDto> {
+  async getProfile(userId: number, tenantId: number | null): Promise<AuthUserDto> {
     const user = await this.db
       .selectFrom('users')
       .select([
@@ -76,10 +76,12 @@ export class AuthService {
       ])
       .where('id', '=', userId)
       .where((eb) =>
-        eb.or([
-          eb('tenant_id', '=', tenantId),
-          eb('is_platform_admin', '=', true),
-        ]),
+        tenantId != null
+          ? eb.or([
+              eb('tenant_id', '=', tenantId),
+              eb('is_platform_admin', '=', true),
+            ])
+          : eb('is_platform_admin', '=', true),
       )
       .executeTakeFirst();
 
@@ -90,8 +92,8 @@ export class AuthService {
     return this.toAuthUserDto(user);
   }
 
-  private async findUserForLogin(dto: LoginDto, tenantId: number) {
-    const user = await this.db
+  private async findUserForLogin(dto: LoginDto, tenantId: number | null) {
+    let query = this.db
       .selectFrom('users')
       .select([
         'id',
@@ -104,14 +106,20 @@ export class AuthService {
         'is_platform_admin',
         'tenant_id',
       ])
-      .where('email', '=', dto.email.toLowerCase().trim())
-      .where((eb) => 
+      .where('email', '=', dto.email.toLowerCase().trim());
+
+    if (tenantId != null) {
+      query = query.where((eb) =>
         eb.or([
           eb('tenant_id', '=', tenantId),
-          eb('is_platform_admin', '=', true)  // Allow super admin login from any domain
-        ])
-      )
-      .executeTakeFirst();
+          eb('is_platform_admin', '=', true),
+        ]),
+      );
+    } else {
+      query = query.where('is_platform_admin', '=', true);
+    }
+
+    const user = await query.executeTakeFirst();
 
     if (!user || !user.password_hash) {
       throw new UnauthorizedException('Invalid credentials.');

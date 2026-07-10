@@ -68,10 +68,13 @@ export class AuthController {
   @ApiResponse({ status: 200, type: LoginResponseDto })
   async login(
     @Body() loginDto: LoginDto,
-    @GetTenant() tenant: TenantContext,
+    @GetTenant() tenant: TenantContext | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const { token, user } = await this.authService.login(loginDto, tenant.id);
+    const { token, user } = await this.authService.login(
+      loginDto,
+      tenant?.id ?? null,
+    );
 
     response.cookie('auth_token', token, AUTH_COOKIE_OPTIONS);
 
@@ -90,9 +93,9 @@ export class AuthController {
   @ApiResponse({ status: 200, type: AuthUserDto })
   async me(
     @GetUser() user: UserContext,
-    @GetTenant() tenant: TenantContext,
+    @GetTenant() tenant: TenantContext | undefined,
   ) {
-    return this.authService.getProfile(user.id, tenant.id);
+    return this.authService.getProfile(user.id, tenant?.id ?? null);
   }
 
   @Post('logout')

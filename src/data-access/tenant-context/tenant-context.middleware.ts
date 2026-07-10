@@ -12,11 +12,45 @@ import { toRequestTenant, toTenantContextStore } from './cached-tenant.context';
 
 const OPERATIONAL_PATH_PREFIXES = ['/health', '/docs', '/docs-json'];
 
+/** Routes that operate at platform scope — no tenant domain required. */
+const PLATFORM_PATH_PREFIXES = [
+  '/admin/tenants',
+  '/admin/features',
+  '/auth/logout',
+  '/auth/me',
+];
+
+/** Routes that use tenant context when available but do not require it. */
+const OPTIONAL_TENANT_PATH_PREFIXES = ['/auth/login'];
+
+function normalizeRequestPath(path: string): string {
+  const withoutQuery = path.split('?')[0];
+  if (withoutQuery.startsWith('/api/')) {
+    return withoutQuery.slice(4);
+  }
+  if (withoutQuery === '/api') {
+    return '/';
+  }
+  return withoutQuery;
+}
+
+function matchesPathPrefix(normalized: string, prefix: string): boolean {
+  return normalized === prefix || normalized.startsWith(`${prefix}/`);
+}
+
 function isOperationalPath(path: string): boolean {
-  const normalized = path.split('?')[0];
-  return OPERATIONAL_PATH_PREFIXES.some(
-    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
-  );
+  const normalized = normalizeRequestPath(path);
+  return OPERATIONAL_PATH_PREFIXES.some((prefix) => matchesPathPrefix(normalized, prefix));
+}
+
+function isPlatformPath(path: string): boolean {
+  const normalized = normalizeRequestPath(path);
+  return PLATFORM_PATH_PREFIXES.some((prefix) => matchesPathPrefix(normalized, prefix));
+}
+
+function isOptionalTenantPath(path: string): boolean {
+  const normalized = normalizeRequestPath(path);
+  return OPTIONAL_TENANT_PATH_PREFIXES.some((prefix) => matchesPathPrefix(normalized, prefix));
 }
 
 function parseOriginHostname(origin: string): string | null {
@@ -93,6 +127,52 @@ export class TenantContextMiddleware implements NestMiddleware {
     private readonly tenantDomainCache: TenantDomainCacheService,
   ) {}
 
+  /**
+   * Login may run with or without a resolved tenant (super-admin vs storefront user).
+   */
+  private async runWithOptionalTenant(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+    startTime: number,
+    method: string,
+    url: string,
+    ip: string | undefined,
+  ) {
+    try {
+      const domainIdentifier = resolveDomainIdentifier(req);
+      assertDomainHeaderConsistency(req, domainIdentifier);
+
+      this.logger.log(
+        `→ [${method}] ${url} | IP: ${ip} | Domain: ${domainIdentifier} (optional tenant)`,
+      );
+
+      const tenant = await this.tenantDomainCache.resolve(domainIdentifier);
+
+      if (!tenant) {
+        this.logger.log(
+          `○ [${method}] ${url} | No active tenant for domain — continuing without tenant context`,
+        );
+        return next();
+      }
+
+      const store = toTenantContextStore(tenant);
+      (req as any).tenant = toRequestTenant(tenant);
+
+      const duration = Date.now() - startTime;
+      this.logger.log(
+        `✓ [${method}] ${url} | Tenant: ${tenant.name} (ID: ${tenant.id}) | Duration: ${duration}ms`,
+      );
+
+      return tenantLocalStorage.run(store, () => next());
+    } catch (error) {
+      this.logger.log(
+        `○ [${method}] ${url} | Optional tenant resolution failed — continuing without tenant context`,
+      );
+      return next();
+    }
+  }
+
   async use(req: Request, res: Response, next: NextFunction) {
     const startTime = Date.now();
     const { method, url, ip } = req;
@@ -100,6 +180,17 @@ export class TenantContextMiddleware implements NestMiddleware {
 
     if (isOperationalPath(path)) {
       return next();
+    }
+
+    if (isPlatformPath(path)) {
+      this.logger.log(
+        `→ [${method}] ${url} | IP: ${ip} | Platform route (tenant resolution skipped)`,
+      );
+      return next();
+    }
+
+    if (isOptionalTenantPath(path)) {
+      return this.runWithOptionalTenant(req, res, next, startTime, method, url, ip);
     }
 
     try {

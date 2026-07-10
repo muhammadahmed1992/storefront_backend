@@ -516,8 +516,6 @@ export class CampaignsService extends BaseRepository {
 
           target_type: targetType,
 
-          target_id: null,
-
         })
 
         .returningAll()
@@ -587,8 +585,6 @@ export class CampaignsService extends BaseRepository {
           is_active: dto.isActive,
 
           target_type: dto.targetType !== undefined ? targetType : undefined,
-
-          target_id: dto.targetType !== undefined ? null : undefined,
 
         })
 

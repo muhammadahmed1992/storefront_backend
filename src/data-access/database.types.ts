@@ -165,7 +165,6 @@ export interface MarketingCampaigns {
   is_active: Generated<boolean | null>;
   max_discount_amount: Numeric | null;
   min_order_amount: Generated<Numeric | null>;
-  target_id: number | null;
   target_type: string;
   tenant_id: number;
   title: string;
@@ -347,7 +346,6 @@ export interface TenantFeatures {
 export interface Tenants {
   created_at: Generated<Timestamp | null>;
   domain_identifier: string;
-  feature_flags: Generated<Json | null>;
   id: Generated<number>;
   is_active: Generated<boolean | null>;
   name: string;

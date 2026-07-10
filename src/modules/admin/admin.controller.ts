@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   ParseIntPipe,
   UseGuards,
   HttpCode,
@@ -20,6 +21,7 @@ import {
   CreateTenantDto,
   UpdateTenantDto,
   TenantResponseDto,
+  TenantListQueryDto,
 } from './dto/tenant.dto';
 import {
   CreateFeatureDto,
@@ -39,10 +41,10 @@ export class AdminController {
   // ==================== TENANT MANAGEMENT ====================
 
   @Get('tenants')
-  @ApiOperation({ summary: 'Get all tenants (Super Admin only)' })
-  @ApiResponse({ status: 200, description: 'List of all tenants', type: [TenantResponseDto] })
-  async getAllTenants() {
-    return this.adminService.getAllTenants();
+  @ApiOperation({ summary: 'Get tenants by lifecycle status (Super Admin only)' })
+  @ApiResponse({ status: 200, description: 'List of tenants', type: [TenantResponseDto] })
+  async getAllTenants(@Query() query: TenantListQueryDto) {
+    return this.adminService.getAllTenants(query.status);
   }
 
   @Get('tenants/:id')
@@ -71,10 +73,17 @@ export class AdminController {
 
   @Delete('tenants/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete tenant (Super Admin only)' })
-  @ApiResponse({ status: 204, description: 'Tenant deleted successfully' })
+  @ApiOperation({ summary: 'Archive tenant (soft delete, Super Admin only)' })
+  @ApiResponse({ status: 204, description: 'Tenant archived successfully' })
   async deleteTenant(@Param('id', ParseIntPipe) id: number) {
     await this.adminService.deleteTenant(id);
+  }
+
+  @Post('tenants/:id/restore')
+  @ApiOperation({ summary: 'Restore archived tenant (Super Admin only)' })
+  @ApiResponse({ status: 200, description: 'Tenant restored successfully', type: TenantResponseDto })
+  async restoreTenant(@Param('id', ParseIntPipe) id: number) {
+    return this.adminService.restoreTenant(id);
   }
 
   // ==================== PLATFORM FEATURES MANAGEMENT ====================

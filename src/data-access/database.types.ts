@@ -345,6 +345,7 @@ export interface TenantFeatures {
 
 export interface Tenants {
   created_at: Generated<Timestamp | null>;
+  deleted_at: Timestamp | null;
   domain_identifier: string;
   id: Generated<number>;
   is_active: Generated<boolean | null>;

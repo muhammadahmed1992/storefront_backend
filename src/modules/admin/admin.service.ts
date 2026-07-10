@@ -1,4 +1,10 @@
-import { Injectable, Inject, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  Inject,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
@@ -17,6 +23,31 @@ import {
 import { RolesLookupService } from '@Common/services/roles-lookup.service';
 import { ROLE_TENANT_ADMIN } from '@Common/constants/roles.constants';
 import { TenantDomainCacheService } from '@DataAccess/tenant-context/tenant-domain-cache.service';
+import {
+  applyTenantLifecycleFilter,
+  getTenantLifecycleStatus,
+  parseTenantLifecycleFilter,
+} from '@Common/utils/tenant-lifecycle';
+
+type TenantRow = {
+  id: number;
+  name: string;
+  storage_key: string;
+  domain_identifier: string;
+  is_active: boolean | null;
+  deleted_at: Date | null;
+  created_at: Date | null;
+};
+
+const TENANT_SELECT = [
+  'id',
+  'name',
+  'storage_key',
+  'domain_identifier',
+  'is_active',
+  'deleted_at',
+  'created_at',
+] as const;
 
 @Injectable()
 export class AdminService {
@@ -28,18 +59,24 @@ export class AdminService {
 
   // ==================== TENANT MANAGEMENT ====================
 
-  async getAllTenants(): Promise<TenantResponseDto[]> {
-    return await this.db
+  async getAllTenants(statusInput?: string): Promise<TenantResponseDto[]> {
+    const status = parseTenantLifecycleFilter(statusInput);
+
+    let query = this.db
       .selectFrom('tenants')
-      .select(['id', 'name', 'storage_key', 'domain_identifier', 'is_active', 'created_at'])
-      .orderBy('created_at', 'desc')
-      .execute();
+      .select(TENANT_SELECT)
+      .orderBy('created_at', 'desc');
+
+    query = applyTenantLifecycleFilter(query, status);
+
+    const rows = await query.execute();
+    return rows.map((row) => this.toTenantResponse(row));
   }
 
   async getTenantById(id: number): Promise<TenantResponseDto> {
     const tenant = await this.db
       .selectFrom('tenants')
-      .select(['id', 'name', 'storage_key', 'domain_identifier', 'is_active', 'created_at'])
+      .select(TENANT_SELECT)
       .where('id', '=', id)
       .executeTakeFirst();
 
@@ -47,11 +84,10 @@ export class AdminService {
       throw new NotFoundException(`Tenant with ID ${id} not found`);
     }
 
-    return tenant;
+    return this.toTenantResponse(tenant);
   }
 
   async createTenant(dto: CreateTenantDto): Promise<TenantResponseDto> {
-    // Check if storage_key or domain_identifier already exists
     const existing = await this.db
       .selectFrom('tenants')
       .select('id')
@@ -59,7 +95,7 @@ export class AdminService {
         eb.or([
           eb('storage_key', '=', dto.storage_key),
           eb('domain_identifier', '=', dto.domain_identifier),
-        ])
+        ]),
       )
       .executeTakeFirst();
 
@@ -67,7 +103,6 @@ export class AdminService {
       throw new ConflictException('Tenant with this storage key or domain already exists');
     }
 
-    // Create tenant
     const tenant = await this.db
       .insertInto('tenants')
       .values({
@@ -75,11 +110,11 @@ export class AdminService {
         storage_key: dto.storage_key,
         domain_identifier: dto.domain_identifier,
         is_active: true,
+        deleted_at: null,
       })
-      .returning(['id', 'name', 'storage_key', 'domain_identifier', 'is_active', 'created_at'])
+      .returning(TENANT_SELECT)
       .executeTakeFirstOrThrow();
 
-    // Create tenant admin user
     const passwordHash = await bcrypt.hash(dto.admin_password, 10);
     await this.db
       .insertInto('users')
@@ -94,7 +129,6 @@ export class AdminService {
       })
       .execute();
 
-    // Enable all platform features for new tenant by default
     const features = await this.db
       .selectFrom('platform_features')
       .select('id')
@@ -109,21 +143,25 @@ export class AdminService {
             tenant_id: tenant.id,
             feature_id: f.id,
             is_enabled: true,
-          }))
+          })),
         )
         .execute();
     }
 
     await this.tenantDomainCache.resolve(tenant.domain_identifier);
 
-    return tenant;
+    return this.toTenantResponse(tenant);
   }
 
   async updateTenant(id: number, dto: UpdateTenantDto): Promise<TenantResponseDto> {
-    // Check if tenant exists
     const existing = await this.getTenantById(id);
 
-    // Check domain uniqueness if updating domain
+    if (existing.status === 'deleted') {
+      throw new BadRequestException(
+        'Archived tenants must be restored before they can be edited.',
+      );
+    }
+
     if (dto.domain_identifier && dto.domain_identifier !== existing.domain_identifier) {
       const domainExists = await this.db
         .selectFrom('tenants')
@@ -141,30 +179,58 @@ export class AdminService {
       .updateTable('tenants')
       .set(dto)
       .where('id', '=', id)
-      .returning(['id', 'name', 'storage_key', 'domain_identifier', 'is_active', 'created_at'])
+      .returning(TENANT_SELECT)
       .executeTakeFirstOrThrow();
 
     this.tenantDomainCache.invalidate(existing.domain_identifier);
     if (dto.domain_identifier && dto.domain_identifier !== existing.domain_identifier) {
       this.tenantDomainCache.invalidate(dto.domain_identifier);
+    } else if (dto.is_active !== undefined) {
+      await this.tenantDomainCache.resolve(updated.domain_identifier);
     }
 
-    return updated;
+    return this.toTenantResponse(updated);
   }
 
   async deleteTenant(id: number): Promise<void> {
     const existing = await this.getTenantById(id);
 
-    const result = await this.db
-      .deleteFrom('tenants')
-      .where('id', '=', id)
-      .executeTakeFirst();
-
-    if (result.numDeletedRows === 0n) {
-      throw new NotFoundException(`Tenant with ID ${id} not found`);
+    if (existing.status === 'deleted') {
+      throw new ConflictException('Tenant is already archived');
     }
 
+    await this.db
+      .updateTable('tenants')
+      .set({
+        is_active: false,
+        deleted_at: new Date(),
+      })
+      .where('id', '=', id)
+      .execute();
+
     this.tenantDomainCache.invalidate(existing.domain_identifier);
+  }
+
+  async restoreTenant(id: number): Promise<TenantResponseDto> {
+    const existing = await this.getTenantById(id);
+
+    if (existing.status !== 'deleted') {
+      throw new BadRequestException('Only archived tenants can be restored');
+    }
+
+    const restored = await this.db
+      .updateTable('tenants')
+      .set({
+        deleted_at: null,
+        is_active: true,
+      })
+      .where('id', '=', id)
+      .returning(TENANT_SELECT)
+      .executeTakeFirstOrThrow();
+
+    await this.tenantDomainCache.resolve(restored.domain_identifier);
+
+    return this.toTenantResponse(restored);
   }
 
   // ==================== PLATFORM FEATURES MANAGEMENT ====================
@@ -192,7 +258,6 @@ export class AdminService {
   }
 
   async createFeature(dto: CreateFeatureDto): Promise<FeatureResponseDto> {
-    // Check if slug already exists
     const existing = await this.db
       .selectFrom('platform_features')
       .select('id')
@@ -218,7 +283,6 @@ export class AdminService {
   }
 
   async updateFeature(id: number, dto: UpdateFeatureDto): Promise<FeatureResponseDto> {
-    // Check if feature exists
     await this.getFeatureById(id);
 
     const updated = await this.db
@@ -245,7 +309,6 @@ export class AdminService {
   // ==================== TENANT FEATURES MANAGEMENT ====================
 
   async getTenantFeatures(tenantId: number) {
-    // Verify tenant exists
     await this.getTenantById(tenantId);
 
     return await this.db
@@ -265,15 +328,15 @@ export class AdminService {
   }
 
   async updateTenantFeatures(tenantId: number, dto: UpdateTenantFeaturesDto) {
-    // Verify tenant exists
-    await this.getTenantById(tenantId);
+    const tenant = await this.getTenantById(tenantId);
 
-    console.log('[DEBUG] updateTenantFeatures - tenantId:', tenantId);
-    console.log('[DEBUG] updateTenantFeatures - features to update:', JSON.stringify(dto.features, null, 2));
+    if (tenant.status === 'deleted') {
+      throw new BadRequestException(
+        'Archived tenants must be restored before features can be changed.',
+      );
+    }
 
-    // Update each feature
     for (const feature of dto.features) {
-      // Check if tenant_feature record exists
       const existing = await this.db
         .selectFrom('tenant_features')
         .select('id')
@@ -281,10 +344,7 @@ export class AdminService {
         .where('feature_id', '=', feature.feature_id)
         .executeTakeFirst();
 
-      console.log(`[DEBUG] Feature ${feature.feature_id} - existing:`, existing ? 'YES' : 'NO', '- updating to enabled:', feature.is_enabled);
-
       if (existing) {
-        // Update existing
         await this.db
           .updateTable('tenant_features')
           .set({ is_enabled: feature.is_enabled })
@@ -292,7 +352,6 @@ export class AdminService {
           .where('feature_id', '=', feature.feature_id)
           .execute();
       } else {
-        // Insert new
         await this.db
           .insertInto('tenant_features')
           .values({
@@ -304,25 +363,15 @@ export class AdminService {
       }
     }
 
-    // Verify database state after update
-    const updatedFeatures = await this.db
-      .selectFrom('tenant_features')
-      .innerJoin('platform_features', 'platform_features.id', 'tenant_features.feature_id')
-      .select([
-        'tenant_features.tenant_id',
-        'platform_features.slug as feature_slug',
-        'tenant_features.is_enabled as enabled',
-      ])
-      .where('tenant_features.tenant_id', '=', tenantId)
-      .execute();
-    
-    console.log('[DEBUG] Database state after update:');
-    updatedFeatures.forEach(f => {
-      console.log(`  tenant_id: ${f.tenant_id}, feature_slug: ${f.feature_slug}, enabled: ${f.enabled}`);
-    });
-
     this.tenantDomainCache.invalidateByTenantId(tenantId);
 
     return this.getTenantFeatures(tenantId);
+  }
+
+  private toTenantResponse(row: TenantRow): TenantResponseDto {
+    return {
+      ...row,
+      status: getTenantLifecycleStatus(row.is_active, row.deleted_at),
+    };
   }
 }

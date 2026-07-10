@@ -13,6 +13,7 @@ import {
   ROLE_SUPER_ADMIN,
 } from '@Common/constants/roles.constants';
 import { AuthUserDto } from './dto/auth-user.dto';
+import { isTenantOperational } from '@Common/utils/tenant-lifecycle';
 
 @Injectable()
 export class AuthService {
@@ -93,6 +94,18 @@ export class AuthService {
   }
 
   private async findUserForLogin(dto: LoginDto, tenantId: number | null) {
+    if (tenantId != null) {
+      const tenant = await this.db
+        .selectFrom('tenants')
+        .select(['is_active', 'deleted_at'])
+        .where('id', '=', tenantId)
+        .executeTakeFirst();
+
+      if (!tenant || !isTenantOperational(tenant.is_active, tenant.deleted_at)) {
+        throw new UnauthorizedException('This storefront is unavailable.');
+      }
+    }
+
     let query = this.db
       .selectFrom('users')
       .select([

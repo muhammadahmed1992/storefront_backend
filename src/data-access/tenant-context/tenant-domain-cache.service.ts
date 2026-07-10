@@ -4,6 +4,10 @@ import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '../database.constants';
 import { DB } from '../database.types';
 import { CachedTenantContext } from './cached-tenant.context';
+import {
+  applyOperationalTenantFilter,
+  isTenantOperational,
+} from '@Common/utils/tenant-lifecycle';
 
 interface CacheEntry {
   tenant: CachedTenantContext;
@@ -28,20 +32,22 @@ export class TenantDomainCacheService implements OnModuleInit {
     await this.preloadActiveTenants();
   }
 
-  /** Warm cache for all active tenants at startup (CORS fast-path). */
+  /** Warm cache for operational tenants at startup (CORS fast-path). */
   async preloadActiveTenants(): Promise<void> {
-    const rows = await this.db
+    let query = this.db
       .selectFrom('tenants')
-      .select(['id', 'name', 'domain_identifier', 'storage_key', 'is_active'])
-      .where('is_active', '=', true)
-      .execute();
+      .select(['id', 'name', 'domain_identifier', 'storage_key', 'is_active', 'deleted_at']);
+
+    query = applyOperationalTenantFilter(query);
+
+    const rows = await query.execute();
 
     await Promise.all(rows.map((row) => this.loadAndCache(row.domain_identifier)));
-    this.logger.log(`Preloaded ${rows.length} active tenant domain(s) into cache`);
+    this.logger.log(`Preloaded ${rows.length} operational tenant domain(s) into cache`);
   }
 
   /**
-   * Resolve tenant by domain identifier. Returns null when unknown or inactive.
+   * Resolve tenant by domain identifier. Returns null when unknown, suspended, or archived.
    * Uses per-entry TTL; loads a single tenant from DB on cache miss.
    */
   async resolve(domainIdentifier: string): Promise<CachedTenantContext | null> {
@@ -93,7 +99,7 @@ export class TenantDomainCacheService implements OnModuleInit {
 
     const tenant = await this.db
       .selectFrom('tenants')
-      .select(['id', 'name', 'domain_identifier', 'storage_key', 'is_active'])
+      .select(['id', 'name', 'domain_identifier', 'storage_key', 'is_active', 'deleted_at'])
       .where('domain_identifier', '=', key)
       .executeTakeFirst();
 
@@ -102,21 +108,25 @@ export class TenantDomainCacheService implements OnModuleInit {
       return null;
     }
 
-    const featureRows = await this.db
-      .selectFrom('tenant_features')
-      .innerJoin('platform_features', 'platform_features.id', 'tenant_features.feature_id')
-      .select('platform_features.slug')
-      .where('tenant_features.tenant_id', '=', tenant.id)
-      .where('tenant_features.is_enabled', '=', true)
-      .where('platform_features.is_active', '=', true)
-      .execute();
+    const operational = isTenantOperational(tenant.is_active, tenant.deleted_at);
+
+    const featureRows = operational
+      ? await this.db
+          .selectFrom('tenant_features')
+          .innerJoin('platform_features', 'platform_features.id', 'tenant_features.feature_id')
+          .select('platform_features.slug')
+          .where('tenant_features.tenant_id', '=', tenant.id)
+          .where('tenant_features.is_enabled', '=', true)
+          .where('platform_features.is_active', '=', true)
+          .execute()
+      : [];
 
     const cached: CachedTenantContext = {
       id: tenant.id,
       name: tenant.name,
       domainIdentifier: tenant.domain_identifier,
       storageKey: tenant.storage_key,
-      isActive: tenant.is_active ?? false,
+      isActive: operational,
       enabledFeatureSlugs: featureRows.map((f) => f.slug),
     };
 
@@ -126,6 +136,6 @@ export class TenantDomainCacheService implements OnModuleInit {
     });
     this.domainByTenantId.set(cached.id, key);
 
-    return cached.isActive ? cached : null;
+    return operational ? cached : null;
   }
 }

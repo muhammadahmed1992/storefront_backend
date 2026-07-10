@@ -13,6 +13,11 @@ import { ProductIngredientDto } from './dto/product-ingredient.dto';
 import { generateSlug } from './utils/slug.util';
 import { buildVariantSku } from './utils/variant-sku.builder';
 import { applyNotDeleted } from '@Common/utils/soft-delete';
+import {
+  applyCatalogLifecycleFilter,
+  parseCatalogLifecycleFilter,
+  CatalogLifecycleStatus,
+} from '@Common/utils/catalog-lifecycle';
 
 export interface ResolvedVariantAttribute {
   attributeTypeId: number;
@@ -43,6 +48,7 @@ export class ProductsRepository extends BaseRepository {
           brand_id: dto.brandId,
           is_active: dto.isActive ?? true,
           show_mrp: dto.showMrp ?? false,
+          deleted_at: null,
         })
         .returning('id')
         .executeTakeFirstOrThrow();
@@ -123,7 +129,7 @@ export class ProductsRepository extends BaseRepository {
     });
   }
 
-  async softDelete(id: number): Promise<boolean> {
+  async archive(id: number): Promise<boolean> {
     const row = await applyNotDeleted(
       this.db
         .updateTable('products')
@@ -131,6 +137,23 @@ export class ProductsRepository extends BaseRepository {
         .where('id', '=', id)
         .where('tenant_id', '=', this.tenantId),
     )
+      .returning('id')
+      .executeTakeFirst();
+    return !!row;
+  }
+
+  /** @deprecated Use archive() */
+  async softDelete(id: number): Promise<boolean> {
+    return this.archive(id);
+  }
+
+  async restore(id: number): Promise<boolean> {
+    const row = await this.db
+      .updateTable('products')
+      .set({ deleted_at: null, is_active: true, updated_at: new Date() })
+      .where('id', '=', id)
+      .where('tenant_id', '=', this.tenantId)
+      .where('deleted_at', 'is not', null)
       .returning('id')
       .executeTakeFirst();
     return !!row;
@@ -162,6 +185,7 @@ export class ProductsRepository extends BaseRepository {
           'p.brand_id',
           'b.name as brand_name',
           'p.is_active',
+          'p.deleted_at',
           'p.show_mrp',
           'p.created_at',
         ])
@@ -237,8 +261,9 @@ export class ProductsRepository extends BaseRepository {
     const page = filter.page && filter.page > 0 ? filter.page : 1;
     const pageSize = filter.pageSize && filter.pageSize > 0 ? filter.pageSize : 24;
     const offset = (page - 1) * pageSize;
+    const lifecycleStatus = this.resolveLifecycleStatus(filter);
 
-    let base = applyNotDeleted(
+    let base = applyCatalogLifecycleFilter(
       this.db
         .selectFrom('products as p')
         .leftJoin('categories as c', 'c.id', 'p.category_id')
@@ -249,7 +274,8 @@ export class ProductsRepository extends BaseRepository {
             .on('img.is_primary', '=', true),
         )
         .where('p.tenant_id', '=', this.tenantId),
-      'p',
+      lifecycleStatus,
+      { tableOrAlias: 'p' },
     );
 
     if (filter.search?.trim()) {
@@ -264,9 +290,6 @@ export class ProductsRepository extends BaseRepository {
     if (filter.brandId) {
       base = base.where('p.brand_id', '=', filter.brandId);
     }
-    if (filter.isActive !== undefined) {
-      base = base.where('p.is_active', '=', filter.isActive);
-    }
 
     const rows = await base
       .select([
@@ -278,6 +301,7 @@ export class ProductsRepository extends BaseRepository {
         'p.brand_id',
         'b.name as brand_name',
         'p.is_active',
+        'p.deleted_at',
         'img.image_url as primary_image_url',
         sql<number>`(
           SELECT COUNT(*)::int FROM product_variants pv
@@ -316,6 +340,19 @@ export class ProductsRepository extends BaseRepository {
   }
 
   // ==================== PRIVATE ====================
+
+  private resolveLifecycleStatus(filter: ProductFilterDto): CatalogLifecycleStatus {
+    if (filter.status) {
+      return parseCatalogLifecycleFilter(filter.status);
+    }
+    if (filter.isActive === true) {
+      return 'active';
+    }
+    if (filter.isActive === false) {
+      return 'inactive';
+    }
+    return 'active';
+  }
 
   private async replaceProductAttributes(
     trx: Kysely<DB>,

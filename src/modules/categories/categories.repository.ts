@@ -5,6 +5,11 @@ import { DB } from '@DataAccess/database.types';
 import { BaseRepository } from '@DataAccess/base.repository';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import {
+  applyCatalogLifecycleFilter,
+  CatalogLifecycleStatus,
+  toCatalogResponse,
+} from '@Common/utils/catalog-lifecycle';
 
 @Injectable()
 export class CategoriesRepository extends BaseRepository {
@@ -12,53 +17,65 @@ export class CategoriesRepository extends BaseRepository {
     super(db);
   }
 
-  async findAll() {
-    return this.notDeleted(
-      this.db
-        .selectFrom('categories')
-        .selectAll()
-        .where('tenant_id', '=', this.tenantId),
-    )
+  async findAll(status: CatalogLifecycleStatus = 'active') {
+    let query = this.db
+      .selectFrom('categories')
+      .selectAll()
+      .where('tenant_id', '=', this.tenantId);
+
+    query = applyCatalogLifecycleFilter(query, status);
+
+    const rows = await query
       .orderBy('display_order', 'asc')
       .orderBy('name', 'asc')
       .execute();
+
+    return rows.map((row) => toCatalogResponse(row));
   }
 
   async findById(id: number) {
-    return this.notDeleted(
-      this.db
-        .selectFrom('categories')
-        .selectAll()
-        .where('id', '=', id)
-        .where('tenant_id', '=', this.tenantId),
-    ).executeTakeFirst();
+    const row = await this.db
+      .selectFrom('categories')
+      .selectAll()
+      .where('id', '=', id)
+      .where('tenant_id', '=', this.tenantId)
+      .executeTakeFirst();
+
+    return row ? toCatalogResponse(row) : undefined;
   }
 
   async findBySlug(slug: string) {
-    return this.notDeleted(
-      this.db
-        .selectFrom('categories')
-        .selectAll()
-        .where('slug', '=', slug)
-        .where('tenant_id', '=', this.tenantId),
-    ).executeTakeFirst();
+    let query = this.db
+      .selectFrom('categories')
+      .selectAll()
+      .where('slug', '=', slug)
+      .where('tenant_id', '=', this.tenantId);
+
+    query = applyCatalogLifecycleFilter(query, 'active');
+
+    const row = await query.executeTakeFirst();
+    return row ? toCatalogResponse(row) : undefined;
   }
 
-  async findChildren(parentId: number) {
-    return this.notDeleted(
-      this.db
-        .selectFrom('categories')
-        .selectAll()
-        .where('parent_id', '=', parentId)
-        .where('tenant_id', '=', this.tenantId),
-    )
+  async findChildren(parentId: number, status: CatalogLifecycleStatus = 'active') {
+    let query = this.db
+      .selectFrom('categories')
+      .selectAll()
+      .where('parent_id', '=', parentId)
+      .where('tenant_id', '=', this.tenantId);
+
+    query = applyCatalogLifecycleFilter(query, status);
+
+    const rows = await query
       .orderBy('display_order', 'asc')
       .orderBy('name', 'asc')
       .execute();
+
+    return rows.map((row) => toCatalogResponse(row));
   }
 
   async create(dto: CreateCategoryDto) {
-    return this.db
+    const row = await this.db
       .insertInto('categories')
       .values({
         tenant_id: this.tenantId,
@@ -69,9 +86,12 @@ export class CategoriesRepository extends BaseRepository {
         parent_id: dto.parentId || null,
         display_order: dto.displayOrder || null,
         is_active: dto.isActive ?? true,
+        deleted_at: null,
       })
       .returningAll()
       .executeTakeFirstOrThrow();
+
+    return toCatalogResponse(row);
   }
 
   async syncBrandLinks(categoryId: number, brandIds: number[]) {
@@ -107,27 +127,50 @@ export class CategoriesRepository extends BaseRepository {
 
     updateData.updated_at = new Date();
 
-    return this.notDeleted(
+    const row = await applyCatalogLifecycleFilter(
       this.db
         .updateTable('categories')
         .set(updateData)
         .where('id', '=', id)
         .where('tenant_id', '=', this.tenantId),
+      'active',
     )
       .returningAll()
       .executeTakeFirst();
+
+    return row ? toCatalogResponse(row) : undefined;
   }
 
-  async delete(id: number) {
-    return this.notDeleted(
+  async archive(id: number) {
+    const row = await applyCatalogLifecycleFilter(
       this.db
         .updateTable('categories')
-        .set({ deleted_at: new Date() })
+        .set({ deleted_at: new Date(), updated_at: new Date() })
         .where('id', '=', id)
         .where('tenant_id', '=', this.tenantId),
+      'active',
     )
       .returningAll()
       .executeTakeFirst();
+
+    return row ? toCatalogResponse(row) : undefined;
+  }
+
+  async restore(id: number) {
+    const row = await this.db
+      .updateTable('categories')
+      .set({
+        deleted_at: null,
+        is_active: true,
+        updated_at: new Date(),
+      })
+      .where('id', '=', id)
+      .where('tenant_id', '=', this.tenantId)
+      .where('deleted_at', 'is not', null)
+      .returningAll()
+      .executeTakeFirst();
+
+    return row ? toCatalogResponse(row) : undefined;
   }
 
   private generateSlug(name: string): string {

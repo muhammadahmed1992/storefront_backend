@@ -1,6 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import {
+  CATALOG_LIFECYCLE_STATUSES,
+  CatalogLifecycleStatus,
+} from '@Common/utils/catalog-lifecycle';
 
 export class ProductFilterDto {
   @ApiPropertyOptional()
@@ -35,6 +39,15 @@ export class ProductFilterDto {
   @Type(() => Boolean)
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({
+    enum: CATALOG_LIFECYCLE_STATUSES,
+    default: 'active',
+    description: 'Lifecycle filter (preferred over isActive when set explicitly)',
+  })
+  @IsOptional()
+  @IsIn(CATALOG_LIFECYCLE_STATUSES)
+  status?: CatalogLifecycleStatus;
 
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()

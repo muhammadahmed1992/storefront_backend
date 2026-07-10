@@ -5,6 +5,11 @@ import { DB } from '@DataAccess/database.types';
 import { BaseRepository } from '@DataAccess/base.repository';
 import { CreateBrandDto } from './dto/create-brand.dto';
 import { UpdateBrandDto } from './dto/update-brand.dto';
+import {
+  applyCatalogLifecycleFilter,
+  CatalogLifecycleStatus,
+  toCatalogResponse,
+} from '@Common/utils/catalog-lifecycle';
 
 @Injectable()
 export class BrandsRepository extends BaseRepository {
@@ -12,39 +17,44 @@ export class BrandsRepository extends BaseRepository {
     super(db);
   }
 
-  async findAll() {
-    return this.notDeleted(
-      this.db
-        .selectFrom('brands')
-        .selectAll()
-        .where('tenant_id', '=', this.tenantId),
-    )
-      .orderBy('name', 'asc')
-      .execute();
+  async findAll(status: CatalogLifecycleStatus = 'active') {
+    let query = this.db
+      .selectFrom('brands')
+      .selectAll()
+      .where('tenant_id', '=', this.tenantId);
+
+    query = applyCatalogLifecycleFilter(query, status, { supportsInactive: false });
+
+    const rows = await query.orderBy('name', 'asc').execute();
+    return rows.map((row) => toCatalogResponse(row, false));
   }
 
   async findById(id: number) {
-    return this.notDeleted(
-      this.db
-        .selectFrom('brands')
-        .selectAll()
-        .where('id', '=', id)
-        .where('tenant_id', '=', this.tenantId),
-    ).executeTakeFirst();
+    const row = await this.db
+      .selectFrom('brands')
+      .selectAll()
+      .where('id', '=', id)
+      .where('tenant_id', '=', this.tenantId)
+      .executeTakeFirst();
+
+    return row ? toCatalogResponse(row, false) : undefined;
   }
 
   async findBySlug(slug: string) {
-    return this.notDeleted(
-      this.db
-        .selectFrom('brands')
-        .selectAll()
-        .where('slug', '=', slug)
-        .where('tenant_id', '=', this.tenantId),
-    ).executeTakeFirst();
+    let query = this.db
+      .selectFrom('brands')
+      .selectAll()
+      .where('slug', '=', slug)
+      .where('tenant_id', '=', this.tenantId);
+
+    query = applyCatalogLifecycleFilter(query, 'active', { supportsInactive: false });
+
+    const row = await query.executeTakeFirst();
+    return row ? toCatalogResponse(row, false) : undefined;
   }
 
   async create(dto: CreateBrandDto) {
-    return this.db
+    const row = await this.db
       .insertInto('brands')
       .values({
         tenant_id: this.tenantId,
@@ -52,9 +62,12 @@ export class BrandsRepository extends BaseRepository {
         slug: dto.slug || this.generateSlug(dto.name),
         description: dto.description || null,
         logo_url: dto.logoUrl || null,
+        deleted_at: null,
       })
       .returningAll()
       .executeTakeFirstOrThrow();
+
+    return toCatalogResponse(row, false);
   }
 
   async update(id: number, dto: UpdateBrandDto) {
@@ -65,27 +78,48 @@ export class BrandsRepository extends BaseRepository {
     if (dto.description !== undefined) updateData.description = dto.description;
     if (dto.logoUrl !== undefined) updateData.logo_url = dto.logoUrl;
 
-    return this.notDeleted(
+    const row = await applyCatalogLifecycleFilter(
       this.db
         .updateTable('brands')
         .set(updateData)
         .where('id', '=', id)
         .where('tenant_id', '=', this.tenantId),
+      'active',
+      { supportsInactive: false },
     )
       .returningAll()
       .executeTakeFirst();
+
+    return row ? toCatalogResponse(row, false) : undefined;
   }
 
-  async delete(id: number) {
-    return this.notDeleted(
+  async archive(id: number) {
+    const row = await applyCatalogLifecycleFilter(
       this.db
         .updateTable('brands')
         .set({ deleted_at: new Date() })
         .where('id', '=', id)
         .where('tenant_id', '=', this.tenantId),
+      'active',
+      { supportsInactive: false },
     )
       .returningAll()
       .executeTakeFirst();
+
+    return row ? toCatalogResponse(row, false) : undefined;
+  }
+
+  async restore(id: number) {
+    const row = await this.db
+      .updateTable('brands')
+      .set({ deleted_at: null })
+      .where('id', '=', id)
+      .where('tenant_id', '=', this.tenantId)
+      .where('deleted_at', 'is not', null)
+      .returningAll()
+      .executeTakeFirst();
+
+    return row ? toCatalogResponse(row, false) : undefined;
   }
 
   private generateSlug(name: string): string {

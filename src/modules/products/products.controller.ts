@@ -75,8 +75,16 @@ export class ProductsController {
   @Delete(':id')
   @TenantAdminAuth()
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Soft delete product' })
+  @ApiOperation({ summary: 'Archive product' })
   async remove(@Param('id', ParseIntPipe) id: number, @GetTenant() _tenant: TenantContext) {
-    return this.productsService.remove(id);
+    return this.productsService.archive(id);
+  }
+
+  @Post(':id/restore')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Restore archived product' })
+  @ApiParam({ name: 'id', type: Number })
+  async restore(@Param('id', ParseIntPipe) id: number, @GetTenant() _tenant: TenantContext) {
+    return this.productsService.restore(id);
   }
 }

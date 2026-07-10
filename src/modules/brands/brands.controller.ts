@@ -7,6 +7,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   ParseIntPipe,
   UseInterceptors,
   Req,
@@ -31,6 +32,7 @@ import {
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
+import { CatalogListQueryDto } from '@Common/dto/catalog-list-query.dto';
 
 @ApiTags('Brands')
 @ApiHeader({
@@ -48,8 +50,11 @@ export class BrandsController {
   @Get()
   @ApiOperation({ summary: 'Get all brands' })
   @ApiResponse({ status: 200, description: 'Brands retrieved successfully' })
-  async findAll(@GetTenant() tenant: TenantContext) {
-    return this.service.findAll(tenant.id);
+  async findAll(
+    @Query() query: CatalogListQueryDto,
+    @GetTenant() tenant: TenantContext,
+  ) {
+    return this.service.findAll(tenant.id, query.status);
   }
 
   @Get(':id')
@@ -111,15 +116,27 @@ export class BrandsController {
 
   @Delete(':id')
   @TenantAdminAuth()
-  @ApiOperation({ summary: 'Delete brand' })
+  @ApiOperation({ summary: 'Archive brand' })
   @ApiParam({ name: 'id', description: 'Brand ID' })
-  @ApiResponse({ status: 200, description: 'Brand deleted successfully' })
+  @ApiResponse({ status: 200, description: 'Brand archived successfully' })
   @ApiResponse({ status: 404, description: 'Brand not found' })
   async remove(
     @Param('id', ParseIntPipe) id: number,
     @GetTenant() tenant: TenantContext,
   ) {
-    return this.service.remove(id, tenant.id);
+    return this.service.archive(id, tenant.id);
+  }
+
+  @Post(':id/restore')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Restore archived brand' })
+  @ApiParam({ name: 'id', description: 'Brand ID' })
+  @ApiResponse({ status: 200, description: 'Brand restored successfully' })
+  async restore(
+    @Param('id', ParseIntPipe) id: number,
+    @GetTenant() tenant: TenantContext,
+  ) {
+    return this.service.restore(id, tenant.id);
   }
 
   private async resolveBrandCreateDto(

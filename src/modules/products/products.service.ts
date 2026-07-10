@@ -18,7 +18,10 @@ import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
-import { applyNotDeleted } from '@Common/utils/soft-delete';
+import { applyCatalogActive } from '@Common/utils/soft-delete';
+import {
+  getCatalogLifecycleStatus,
+} from '@Common/utils/catalog-lifecycle';
 
 @Injectable()
 export class ProductsService {
@@ -49,6 +52,10 @@ export class ProductsService {
     const existing = await this.repository.findProductRow(id);
     if (!existing) {
       throw new NotFoundException(`Product ${id} not found`);
+    }
+
+    if (getCatalogLifecycleStatus(existing.is_active, existing.deleted_at) === 'deleted') {
+      throw new BadRequestException('Archived products cannot be updated');
     }
 
     if (dto.name !== undefined && !dto.name.trim()) {
@@ -92,12 +99,39 @@ export class ProductsService {
     });
   }
 
-  async remove(id: number) {
-    const deleted = await this.repository.softDelete(id);
-    if (!deleted) {
+  async archive(id: number) {
+    const archived = await this.repository.archive(id);
+    if (!archived) {
       throw new NotFoundException(`Product ${id} not found`);
     }
-    return { id, deleted: true };
+    return { id, archived: true };
+  }
+
+  /** @deprecated Use archive() */
+  async remove(id: number) {
+    return this.archive(id);
+  }
+
+  async restore(id: number) {
+    const existing = await this.db
+      .selectFrom('products')
+      .select(['id', 'deleted_at'])
+      .where('id', '=', id)
+      .where('tenant_id', '=', this.tenantId)
+      .executeTakeFirst();
+
+    if (!existing) {
+      throw new NotFoundException(`Product ${id} not found`);
+    }
+    if (existing.deleted_at == null) {
+      throw new BadRequestException('Only archived products can be restored');
+    }
+
+    const restored = await this.repository.restore(id);
+    if (!restored) {
+      throw new NotFoundException(`Product ${id} not found`);
+    }
+    return this.findOne(id);
   }
 
   async bulkCreate(products: CreateProductDto[]) {
@@ -203,7 +237,7 @@ export class ProductsService {
   }
 
   private async assertCategoryAndBrand(categoryId: number, brandId: number) {
-    const category = await applyNotDeleted(
+    const category = await applyCatalogActive(
       this.db
         .selectFrom('categories')
         .select('id')
@@ -215,12 +249,14 @@ export class ProductsService {
       throw new BadRequestException(`Category ${categoryId} not found`);
     }
 
-    const brand = await applyNotDeleted(
+    const brand = await applyCatalogActive(
       this.db
         .selectFrom('brands')
         .select('id')
         .where('id', '=', brandId)
         .where('tenant_id', '=', this.tenantId),
+      undefined,
+      false,
     ).executeTakeFirst();
 
     if (!brand) {

@@ -2,6 +2,10 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { CategoriesRepository } from './categories.repository';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import {
+  getCatalogLifecycleStatus,
+  parseCatalogLifecycleFilter,
+} from '@Common/utils/catalog-lifecycle';
 
 export interface CategoryTree {
   id: number;
@@ -12,6 +16,7 @@ export interface CategoryTree {
   parentId: number | null;
   displayOrder: number | null;
   isActive: boolean | null;
+  status: string;
   children: CategoryTree[];
 }
 
@@ -19,25 +24,18 @@ export interface CategoryTree {
 export class CategoriesService {
   constructor(private readonly repository: CategoriesRepository) {}
 
-  /**
-   * Get all categories as flat list
-   */
-  async findAll(_tenantId: number) {
-    return this.repository.findAll();
+  async findAll(_tenantId: number, statusInput?: string) {
+    const status = parseCatalogLifecycleFilter(statusInput);
+    return this.repository.findAll(status);
   }
 
-  /**
-   * Get categories as hierarchical tree
-   */
-  async findTree(tenantId: number): Promise<CategoryTree[]> {
-    const categories = await this.repository.findAll();
+  async findTree(tenantId: number, statusInput?: string): Promise<CategoryTree[]> {
+    const status = parseCatalogLifecycleFilter(statusInput);
+    const categories = await this.repository.findAll(status);
     return this.buildTree(categories);
   }
 
-  /**
-   * Get single category by ID
-   */
-  async findOne(id: number, tenantId: number) {
+  async findOne(id: number, _tenantId: number) {
     const category = await this.repository.findById(id);
     if (!category) {
       throw new NotFoundException(`Category with ID ${id} not found`);
@@ -45,10 +43,7 @@ export class CategoriesService {
     return category;
   }
 
-  /**
-   * Get category by slug
-   */
-  async findBySlug(slug: string, tenantId: number) {
+  async findBySlug(slug: string, _tenantId: number) {
     const category = await this.repository.findBySlug(slug);
     if (!category) {
       throw new NotFoundException(`Category with slug "${slug}" not found`);
@@ -56,9 +51,6 @@ export class CategoriesService {
     return category;
   }
 
-  /**
-   * Create new category
-   */
   async create(dto: CreateCategoryDto, tenantId: number) {
     const { brandIds, ...categoryDto } = dto;
 
@@ -74,28 +66,22 @@ export class CategoriesService {
       return created;
     } catch (error: any) {
       if (error.code === '23505') {
-        // Unique constraint violation
         throw new BadRequestException('Category with this name or slug already exists');
       }
       throw error;
     }
   }
 
-  /**
-   * Update category
-   */
   async update(id: number, dto: UpdateCategoryDto, tenantId: number) {
-    // Check category exists
-    await this.findOne(id, tenantId);
+    const existing = await this.findOne(id, tenantId);
+    this.assertNotArchived(existing, 'updated');
 
-    // Validate parent if being changed
     if (dto.parentId !== undefined) {
       if (dto.parentId === id) {
         throw new BadRequestException('Category cannot be its own parent');
       }
       if (dto.parentId) {
         await this.validateParent(dto.parentId, tenantId);
-        // Check for circular reference
         await this.checkCircularReference(id, dto.parentId, tenantId);
       }
     }
@@ -119,26 +105,52 @@ export class CategoriesService {
     }
   }
 
-  /**
-   * Delete category (soft delete)
-   */
-  async remove(id: number, tenantId: number) {
-    // Check if category has children
-    const children = await this.repository.findChildren(id);
+  async archive(id: number, tenantId: number) {
+    const children = await this.repository.findChildren(id, 'active');
     if (children.length > 0) {
-      throw new BadRequestException('Cannot delete category with child categories');
+      throw new BadRequestException('Cannot archive category with child categories');
     }
 
-    const deleted = await this.repository.delete(id);
-    if (!deleted) {
+    const archived = await this.repository.archive(id);
+    if (!archived) {
       throw new NotFoundException(`Category with ID ${id} not found`);
     }
-    return deleted;
+    return archived;
   }
 
-  /**
-   * Build hierarchical tree from flat list
-   */
+  /** @deprecated Use archive() */
+  async remove(id: number, tenantId: number) {
+    return this.archive(id, tenantId);
+  }
+
+  async restore(id: number, _tenantId: number) {
+    const existing = await this.repository.findById(id);
+    if (!existing) {
+      throw new NotFoundException(`Category with ID ${id} not found`);
+    }
+    if (existing.status !== 'deleted') {
+      throw new BadRequestException('Only archived categories can be restored');
+    }
+
+    const restored = await this.repository.restore(id);
+    if (!restored) {
+      throw new NotFoundException(`Category with ID ${id} not found`);
+    }
+    return restored;
+  }
+
+  private assertNotArchived(
+    row: { status?: string; deleted_at?: Date | null; is_active?: boolean | null },
+    action: string,
+  ) {
+    const status =
+      row.status ??
+      getCatalogLifecycleStatus(row.is_active, row.deleted_at ?? null);
+    if (status === 'deleted') {
+      throw new BadRequestException(`Archived categories cannot be ${action}`);
+    }
+  }
+
   private buildTree(categories: any[], parentId: number | null = null): CategoryTree[] {
     return categories
       .filter((cat) => cat.parent_id === parentId)
@@ -151,27 +163,22 @@ export class CategoriesService {
         parentId: cat.parent_id,
         displayOrder: cat.display_order,
         isActive: cat.is_active,
+        status: cat.status,
         children: this.buildTree(categories, cat.id),
       }));
   }
 
-  /**
-   * Validate parent category exists
-   */
-  private async validateParent(parentId: number, tenantId: number) {
+  private async validateParent(parentId: number, _tenantId: number) {
     const parent = await this.repository.findById(parentId);
-    if (!parent) {
+    if (!parent || parent.status === 'deleted') {
       throw new BadRequestException(`Parent category with ID ${parentId} not found`);
     }
   }
 
-  /**
-   * Check for circular reference in category hierarchy
-   */
   private async checkCircularReference(
     categoryId: number,
     newParentId: number,
-    tenantId: number,
+    _tenantId: number,
   ) {
     let currentId: number | null = newParentId;
     const visited = new Set<number>();
@@ -181,12 +188,12 @@ export class CategoriesService {
         throw new BadRequestException('Circular reference detected in category hierarchy');
       }
       if (visited.has(currentId)) {
-        break; // Prevent infinite loop
+        break;
       }
       visited.add(currentId);
 
       const parent = await this.repository.findById(currentId);
-      currentId = parent?.parent_id || null;
+      currentId = parent?.parent_id ?? null;
     }
   }
 }

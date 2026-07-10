@@ -7,6 +7,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   ParseIntPipe,
 } from '@nestjs/common';
 import {
@@ -19,6 +20,7 @@ import {
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import { CatalogListQueryDto } from '@Common/dto/catalog-list-query.dto';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
@@ -42,8 +44,11 @@ export class CategoriesController {
     status: 200,
     description: 'Categories retrieved successfully',
   })
-  async findAll(@GetTenant() tenant: TenantContext) {
-    return this.service.findAll(tenant.id);
+  async findAll(
+    @Query() query: CatalogListQueryDto,
+    @GetTenant() tenant: TenantContext,
+  ) {
+    return this.service.findAll(tenant.id, query.status);
   }
 
   @Get('tree')
@@ -55,8 +60,11 @@ export class CategoriesController {
     status: 200,
     description: 'Category tree retrieved successfully',
   })
-  async findTree(@GetTenant() tenant: TenantContext) {
-    return this.service.findTree(tenant.id);
+  async findTree(
+    @Query() query: CatalogListQueryDto,
+    @GetTenant() tenant: TenantContext,
+  ) {
+    return this.service.findTree(tenant.id, query.status);
   }
 
   @Get(':id')
@@ -132,13 +140,13 @@ export class CategoriesController {
   @Delete(':id')
   @TenantAdminAuth()
   @ApiOperation({
-    summary: 'Delete category',
-    description: 'Soft deletes a category (cannot delete if it has children)',
+    summary: 'Archive category',
+    description: 'Soft-deletes a category (cannot archive if it has children)',
   })
   @ApiParam({ name: 'id', description: 'Category ID' })
   @ApiResponse({
     status: 200,
-    description: 'Category deleted successfully',
+    description: 'Category archived successfully',
   })
   @ApiResponse({
     status: 404,
@@ -146,12 +154,24 @@ export class CategoriesController {
   })
   @ApiResponse({
     status: 400,
-    description: 'Cannot delete category with children',
+    description: 'Cannot archive category with children',
   })
   async remove(
     @Param('id', ParseIntPipe) id: number,
     @GetTenant() tenant: TenantContext,
   ) {
-    return this.service.remove(id, tenant.id);
+    return this.service.archive(id, tenant.id);
+  }
+
+  @Post(':id/restore')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Restore archived category' })
+  @ApiParam({ name: 'id', description: 'Category ID' })
+  @ApiResponse({ status: 200, description: 'Category restored successfully' })
+  async restore(
+    @Param('id', ParseIntPipe) id: number,
+    @GetTenant() tenant: TenantContext,
+  ) {
+    return this.service.restore(id, tenant.id);
   }
 }

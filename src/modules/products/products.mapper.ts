@@ -1,5 +1,6 @@
 import { computeFinalPrice } from './utils/pricing.util';
 import { buildVariantDisplayName } from './utils/variant-display-name.helper';
+import { getCatalogLifecycleStatus } from '@Common/utils/catalog-lifecycle';
 
 export function mapVariantRow(
   row: any,
@@ -59,6 +60,8 @@ export function mapProductDetail(product: any, variants: any[], extras: any) {
     mapVariantRow({ ...v, attributes: extras.variantAttrs[v.id] ?? [] }, flags, product.name),
   );
 
+  const status = getCatalogLifecycleStatus(product.is_active, product.deleted_at ?? null);
+
   return {
     id: product.id,
     name: product.name,
@@ -72,6 +75,8 @@ export function mapProductDetail(product: any, variants: any[], extras: any) {
     brandName: product.brand_name,
     isActive: product.is_active,
     is_active: product.is_active,
+    deleted_at: product.deleted_at ?? null,
+    status,
     showMrp: flags.showMrp,
     show_mrp: flags.showMrp,
     createdAt: product.created_at,
@@ -100,6 +105,8 @@ export function mapProductDetail(product: any, variants: any[], extras: any) {
 }
 
 export function mapProductListItem(row: any, variants: any[]) {
+  const status = getCatalogLifecycleStatus(row.is_active, row.deleted_at ?? null);
+
   return {
     id: row.id,
     name: row.name,
@@ -112,6 +119,8 @@ export function mapProductListItem(row: any, variants: any[]) {
     brandName: row.brand_name,
     isActive: row.is_active,
     is_active: row.is_active,
+    deleted_at: row.deleted_at ?? null,
+    status,
     primaryImageUrl: row.primary_image_url,
     primary_image_url: row.primary_image_url,
     variantCount: Number(row.variant_count ?? 0),

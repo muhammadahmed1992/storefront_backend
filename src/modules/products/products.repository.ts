@@ -12,6 +12,7 @@ import { ProductImageDto } from './dto/product-image.dto';
 import { ProductIngredientDto } from './dto/product-ingredient.dto';
 import { generateSlug } from './utils/slug.util';
 import { buildVariantSku } from './utils/variant-sku.builder';
+import { applyNotDeleted } from '@Common/utils/soft-delete';
 
 export interface ResolvedVariantAttribute {
   attributeTypeId: number;
@@ -80,22 +81,22 @@ export class ProductsRepository extends BaseRepository {
     const name = dto.name ?? existing.name;
 
     await this.db.transaction().execute(async (trx) => {
-      await trx
-        .updateTable('products')
-        .set({
-          name: dto.name ?? existing.name,
-          slug: dto.slug !== undefined ? dto.slug : existing.slug,
-          description: dto.description !== undefined ? dto.description : existing.description,
-          category_id: dto.categoryId ?? existing.category_id,
-          brand_id: dto.brandId ?? existing.brand_id,
-          is_active: dto.isActive ?? existing.is_active,
-          show_mrp: dto.showMrp ?? existing.show_mrp,
-          updated_at: new Date(),
-        })
-        .where('id', '=', id)
-        .where('tenant_id', '=', this.tenantId)
-        .where('deleted_at', 'is', null)
-        .execute();
+      await applyNotDeleted(
+        trx
+          .updateTable('products')
+          .set({
+            name: dto.name ?? existing.name,
+            slug: dto.slug !== undefined ? dto.slug : existing.slug,
+            description: dto.description !== undefined ? dto.description : existing.description,
+            category_id: dto.categoryId ?? existing.category_id,
+            brand_id: dto.brandId ?? existing.brand_id,
+            is_active: dto.isActive ?? existing.is_active,
+            show_mrp: dto.showMrp ?? existing.show_mrp,
+            updated_at: new Date(),
+          })
+          .where('id', '=', id)
+          .where('tenant_id', '=', this.tenantId),
+      ).execute();
 
       if (dto.attributes !== undefined) {
         await trx
@@ -123,49 +124,51 @@ export class ProductsRepository extends BaseRepository {
   }
 
   async softDelete(id: number): Promise<boolean> {
-    const row = await this.db
-      .updateTable('products')
-      .set({ deleted_at: new Date(), is_active: false, updated_at: new Date() })
-      .where('id', '=', id)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
+    const row = await applyNotDeleted(
+      this.db
+        .updateTable('products')
+        .set({ deleted_at: new Date(), is_active: false, updated_at: new Date() })
+        .where('id', '=', id)
+        .where('tenant_id', '=', this.tenantId),
+    )
       .returning('id')
       .executeTakeFirst();
     return !!row;
   }
 
   async findProductRow(id: number) {
-    return this.db
-      .selectFrom('products')
-      .selectAll()
-      .where('id', '=', id)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
-      .executeTakeFirst();
+    return applyNotDeleted(
+      this.db
+        .selectFrom('products')
+        .selectAll()
+        .where('id', '=', id)
+        .where('tenant_id', '=', this.tenantId),
+    ).executeTakeFirst();
   }
 
   async findDetailById(id: number) {
-    const product = await this.db
-      .selectFrom('products as p')
-      .leftJoin('categories as c', 'c.id', 'p.category_id')
-      .leftJoin('brands as b', 'b.id', 'p.brand_id')
-      .select([
-        'p.id',
-        'p.name',
-        'p.slug',
-        'p.description',
-        'p.category_id',
-        'c.name as category_name',
-        'p.brand_id',
-        'b.name as brand_name',
-        'p.is_active',
-        'p.show_mrp',
-        'p.created_at',
-      ])
-      .where('p.id', '=', id)
-      .where('p.tenant_id', '=', this.tenantId)
-      .where('p.deleted_at', 'is', null)
-      .executeTakeFirst();
+    const product = await applyNotDeleted(
+      this.db
+        .selectFrom('products as p')
+        .leftJoin('categories as c', 'c.id', 'p.category_id')
+        .leftJoin('brands as b', 'b.id', 'p.brand_id')
+        .select([
+          'p.id',
+          'p.name',
+          'p.slug',
+          'p.description',
+          'p.category_id',
+          'c.name as category_name',
+          'p.brand_id',
+          'b.name as brand_name',
+          'p.is_active',
+          'p.show_mrp',
+          'p.created_at',
+        ])
+        .where('p.id', '=', id)
+        .where('p.tenant_id', '=', this.tenantId),
+      'p',
+    ).executeTakeFirst();
 
     if (!product) return null;
 
@@ -235,17 +238,19 @@ export class ProductsRepository extends BaseRepository {
     const pageSize = filter.pageSize && filter.pageSize > 0 ? filter.pageSize : 24;
     const offset = (page - 1) * pageSize;
 
-    let base = this.db
-      .selectFrom('products as p')
-      .leftJoin('categories as c', 'c.id', 'p.category_id')
-      .leftJoin('brands as b', 'b.id', 'p.brand_id')
-      .leftJoin('product_images as img', (join) =>
-        join
-          .onRef('img.product_id', '=', 'p.id')
-          .on('img.is_primary', '=', true),
-      )
-      .where('p.tenant_id', '=', this.tenantId)
-      .where('p.deleted_at', 'is', null);
+    let base = applyNotDeleted(
+      this.db
+        .selectFrom('products as p')
+        .leftJoin('categories as c', 'c.id', 'p.category_id')
+        .leftJoin('brands as b', 'b.id', 'p.brand_id')
+        .leftJoin('product_images as img', (join) =>
+          join
+            .onRef('img.product_id', '=', 'p.id')
+            .on('img.is_primary', '=', true),
+        )
+        .where('p.tenant_id', '=', this.tenantId),
+      'p',
+    );
 
     if (filter.search?.trim()) {
       const term = `%${filter.search.trim()}%`;
@@ -299,13 +304,13 @@ export class ProductsRepository extends BaseRepository {
   }
 
   async getSlugAndName(productId: number) {
-    const row = await this.db
-      .selectFrom('products')
-      .select(['slug', 'name'])
-      .where('id', '=', productId)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
-      .executeTakeFirst();
+    const row = await applyNotDeleted(
+      this.db
+        .selectFrom('products')
+        .select(['slug', 'name'])
+        .where('id', '=', productId)
+        .where('tenant_id', '=', this.tenantId),
+    ).executeTakeFirst();
     if (!row) return null;
     return { slug: row.slug ?? generateSlug(row.name), name: row.name };
   }

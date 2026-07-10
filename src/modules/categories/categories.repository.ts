@@ -13,43 +13,45 @@ export class CategoriesRepository extends BaseRepository {
   }
 
   async findAll() {
-    return this.db
-      .selectFrom('categories')
-      .selectAll()
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
+    return this.notDeleted(
+      this.db
+        .selectFrom('categories')
+        .selectAll()
+        .where('tenant_id', '=', this.tenantId),
+    )
       .orderBy('display_order', 'asc')
       .orderBy('name', 'asc')
       .execute();
   }
 
   async findById(id: number) {
-    return this.db
-      .selectFrom('categories')
-      .selectAll()
-      .where('id', '=', id)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
-      .executeTakeFirst();
+    return this.notDeleted(
+      this.db
+        .selectFrom('categories')
+        .selectAll()
+        .where('id', '=', id)
+        .where('tenant_id', '=', this.tenantId),
+    ).executeTakeFirst();
   }
 
   async findBySlug(slug: string) {
-    return this.db
-      .selectFrom('categories')
-      .selectAll()
-      .where('slug', '=', slug)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
-      .executeTakeFirst();
+    return this.notDeleted(
+      this.db
+        .selectFrom('categories')
+        .selectAll()
+        .where('slug', '=', slug)
+        .where('tenant_id', '=', this.tenantId),
+    ).executeTakeFirst();
   }
 
   async findChildren(parentId: number) {
-    return this.db
-      .selectFrom('categories')
-      .selectAll()
-      .where('parent_id', '=', parentId)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
+    return this.notDeleted(
+      this.db
+        .selectFrom('categories')
+        .selectAll()
+        .where('parent_id', '=', parentId)
+        .where('tenant_id', '=', this.tenantId),
+    )
       .orderBy('display_order', 'asc')
       .orderBy('name', 'asc')
       .execute();
@@ -105,23 +107,25 @@ export class CategoriesRepository extends BaseRepository {
 
     updateData.updated_at = new Date();
 
-    return this.db
-      .updateTable('categories')
-      .set(updateData)
-      .where('id', '=', id)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
+    return this.notDeleted(
+      this.db
+        .updateTable('categories')
+        .set(updateData)
+        .where('id', '=', id)
+        .where('tenant_id', '=', this.tenantId),
+    )
       .returningAll()
       .executeTakeFirst();
   }
 
   async delete(id: number) {
-    return this.db
-      .updateTable('categories')
-      .set({ deleted_at: new Date() })
-      .where('id', '=', id)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
+    return this.notDeleted(
+      this.db
+        .updateTable('categories')
+        .set({ deleted_at: new Date() })
+        .where('id', '=', id)
+        .where('tenant_id', '=', this.tenantId),
+    )
       .returningAll()
       .executeTakeFirst();
   }

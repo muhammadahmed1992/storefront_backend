@@ -18,6 +18,7 @@ import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
+import { applyNotDeleted } from '@Common/utils/soft-delete';
 
 @Injectable()
 export class ProductsService {
@@ -202,25 +203,25 @@ export class ProductsService {
   }
 
   private async assertCategoryAndBrand(categoryId: number, brandId: number) {
-    const category = await this.db
-      .selectFrom('categories')
-      .select('id')
-      .where('id', '=', categoryId)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
-      .executeTakeFirst();
+    const category = await applyNotDeleted(
+      this.db
+        .selectFrom('categories')
+        .select('id')
+        .where('id', '=', categoryId)
+        .where('tenant_id', '=', this.tenantId),
+    ).executeTakeFirst();
 
     if (!category) {
       throw new BadRequestException(`Category ${categoryId} not found`);
     }
 
-    const brand = await this.db
-      .selectFrom('brands')
-      .select('id')
-      .where('id', '=', brandId)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
-      .executeTakeFirst();
+    const brand = await applyNotDeleted(
+      this.db
+        .selectFrom('brands')
+        .select('id')
+        .where('id', '=', brandId)
+        .where('tenant_id', '=', this.tenantId),
+    ).executeTakeFirst();
 
     if (!brand) {
       throw new BadRequestException(`Brand ${brandId} not found`);

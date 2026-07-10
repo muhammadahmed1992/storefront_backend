@@ -13,33 +13,34 @@ export class BrandsRepository extends BaseRepository {
   }
 
   async findAll() {
-    return this.db
-      .selectFrom('brands')
-      .selectAll()
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
+    return this.notDeleted(
+      this.db
+        .selectFrom('brands')
+        .selectAll()
+        .where('tenant_id', '=', this.tenantId),
+    )
       .orderBy('name', 'asc')
       .execute();
   }
 
   async findById(id: number) {
-    return this.db
-      .selectFrom('brands')
-      .selectAll()
-      .where('id', '=', id)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
-      .executeTakeFirst();
+    return this.notDeleted(
+      this.db
+        .selectFrom('brands')
+        .selectAll()
+        .where('id', '=', id)
+        .where('tenant_id', '=', this.tenantId),
+    ).executeTakeFirst();
   }
 
   async findBySlug(slug: string) {
-    return this.db
-      .selectFrom('brands')
-      .selectAll()
-      .where('slug', '=', slug)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
-      .executeTakeFirst();
+    return this.notDeleted(
+      this.db
+        .selectFrom('brands')
+        .selectAll()
+        .where('slug', '=', slug)
+        .where('tenant_id', '=', this.tenantId),
+    ).executeTakeFirst();
   }
 
   async create(dto: CreateBrandDto) {
@@ -64,23 +65,25 @@ export class BrandsRepository extends BaseRepository {
     if (dto.description !== undefined) updateData.description = dto.description;
     if (dto.logoUrl !== undefined) updateData.logo_url = dto.logoUrl;
 
-    return this.db
-      .updateTable('brands')
-      .set(updateData)
-      .where('id', '=', id)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
+    return this.notDeleted(
+      this.db
+        .updateTable('brands')
+        .set(updateData)
+        .where('id', '=', id)
+        .where('tenant_id', '=', this.tenantId),
+    )
       .returningAll()
       .executeTakeFirst();
   }
 
   async delete(id: number) {
-    return this.db
-      .updateTable('brands')
-      .set({ deleted_at: new Date() })
-      .where('id', '=', id)
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
+    return this.notDeleted(
+      this.db
+        .updateTable('brands')
+        .set({ deleted_at: new Date() })
+        .where('id', '=', id)
+        .where('tenant_id', '=', this.tenantId),
+    )
       .returningAll()
       .executeTakeFirst();
   }

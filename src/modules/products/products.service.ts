@@ -19,9 +19,10 @@ import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 import { applyCatalogActive } from '@Common/utils/soft-delete';
-import {
-  getCatalogLifecycleStatus,
-} from '@Common/utils/catalog-lifecycle';
+import { getCatalogLifecycleStatus } from '@Common/utils/catalog-lifecycle';
+import { runDbOperation } from '@Common/utils/database-error.util';
+import { assertRestorable } from '@Common/utils/lifecycle-guards.util';
+import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
 
 @Injectable()
 export class ProductsService {
@@ -43,9 +44,18 @@ export class ProductsService {
     this.validateProductDto(dto);
     await this.assertCategoryAndBrand(dto.categoryId, dto.brandId);
     const resolved = await this.resolveAllVariantAttributes(dto.variants ?? [], 'create');
-    const id = await this.repository.create(dto, resolved);
-    this.logger.log(`Product created id=${id}`);
-    return this.findOne(id);
+
+    try {
+      const id = await runDbOperation(
+        () => this.repository.create(dto, resolved),
+        { entity: 'product' },
+      );
+      logLifecycleAction(this.logger, 'product', 'create', id, this.tenantId);
+      return this.findOne(id);
+    } catch (error) {
+      logTransactionFailure(this.logger, 'product', 'create', error);
+      throw error;
+    }
   }
 
   async update(id: number, dto: UpdateProductDto) {
@@ -79,12 +89,21 @@ export class ProductsService {
       ? await this.resolveAllVariantAttributes(dto.variants, 'update')
       : new Map();
 
-    await this.repository.update(id, dto, resolved);
-    return this.findOne(id);
+    try {
+      await runDbOperation(
+        () => this.repository.update(id, dto, resolved),
+        { entity: 'product' },
+      );
+      logLifecycleAction(this.logger, 'product', 'update', id, this.tenantId);
+      return this.findOne(id);
+    } catch (error) {
+      logTransactionFailure(this.logger, 'product', 'update', error);
+      throw error;
+    }
   }
 
-  async findOne(id: number) {
-    const detail = await this.repository.findDetailById(id);
+  async findOne(id: number, options?: { includeArchived?: boolean }) {
+    const detail = await this.repository.findDetailById(id, options);
     if (!detail) {
       throw new NotFoundException(`Product ${id} not found`);
     }
@@ -100,11 +119,12 @@ export class ProductsService {
   }
 
   async archive(id: number) {
-    const archived = await this.repository.archive(id);
-    if (!archived) {
+    const archivedId = await this.repository.archive(id);
+    if (!archivedId) {
       throw new NotFoundException(`Product ${id} not found`);
     }
-    return { id, archived: true };
+    logLifecycleAction(this.logger, 'product', 'archive', id, this.tenantId);
+    return this.findOne(id, { includeArchived: true });
   }
 
   /** @deprecated Use archive() */
@@ -123,15 +143,22 @@ export class ProductsService {
     if (!existing) {
       throw new NotFoundException(`Product ${id} not found`);
     }
-    if (existing.deleted_at == null) {
-      throw new BadRequestException('Only archived products can be restored');
-    }
+    assertRestorable(existing, 'products');
 
-    const restored = await this.repository.restore(id);
-    if (!restored) {
-      throw new NotFoundException(`Product ${id} not found`);
+    try {
+      const restored = await runDbOperation(
+        () => this.repository.restore(id),
+        { entity: 'product', restore: true },
+      );
+      if (!restored) {
+        throw new NotFoundException(`Product ${id} not found`);
+      }
+      logLifecycleAction(this.logger, 'product', 'restore', id, this.tenantId);
+      return this.findOne(id);
+    } catch (error) {
+      logTransactionFailure(this.logger, 'product', 'restore', error);
+      throw error;
     }
-    return this.findOne(id);
   }
 
   async bulkCreate(products: CreateProductDto[]) {

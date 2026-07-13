@@ -102,5 +102,7 @@ export class PromoCodeResponseDto {
   validFrom: Date | null;
   validUntil: Date | null;
   isActive: boolean;
+  status: string;
+  deletedAt: Date | null;
   createdAt: Date;
 }

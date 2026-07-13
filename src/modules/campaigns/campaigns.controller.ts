@@ -6,10 +6,9 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   ParseIntPipe,
   UseGuards,
-  HttpCode,
-  HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { CampaignsService } from './campaigns.service';
@@ -18,6 +17,7 @@ import { FeatureGuard } from '@Common/guards/feature.guard';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 import { RequireFeature } from '@Common/decorators/require-feature.decorator';
 import { CreateCampaignDto, UpdateCampaignDto, CampaignResponseDto } from './dto/campaign.dto';
+import { CatalogListQueryDto } from '@Common/dto/catalog-list-query.dto';
 
 @ApiTags('Campaigns & Promotions')
 @ApiBearerAuth()
@@ -31,8 +31,8 @@ export class CampaignsController {
   @Get()
   @ApiOperation({ summary: 'Get all campaigns for tenant' })
   @ApiResponse({ status: 200, description: 'List of campaigns', type: [CampaignResponseDto] })
-  async findAll() {
-    return this.campaignsService.findAll();
+  async findAll(@Query() query: CatalogListQueryDto) {
+    return this.campaignsService.findAll(query.status);
   }
 
   @Get(':id')
@@ -60,10 +60,16 @@ export class CampaignsController {
   }
 
   @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete campaign' })
-  @ApiResponse({ status: 204, description: 'Campaign deleted successfully' })
+  @ApiOperation({ summary: 'Archive campaign' })
+  @ApiResponse({ status: 200, description: 'Campaign archived successfully', type: CampaignResponseDto })
   async delete(@Param('id', ParseIntPipe) id: number) {
-    await this.campaignsService.delete(id);
+    return this.campaignsService.archive(id);
+  }
+
+  @Post(':id/restore')
+  @ApiOperation({ summary: 'Restore archived campaign' })
+  @ApiResponse({ status: 200, description: 'Campaign restored successfully', type: CampaignResponseDto })
+  async restore(@Param('id', ParseIntPipe) id: number) {
+    return this.campaignsService.restore(id);
   }
 }

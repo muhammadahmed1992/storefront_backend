@@ -1,4 +1,4 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, ForbiddenException, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { FEATURE_KEY } from '../decorators/require-feature.decorator';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
@@ -9,6 +9,8 @@ import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
  */
 @Injectable()
 export class FeatureGuard implements CanActivate {
+  private readonly logger = new Logger(FeatureGuard.name);
+
   constructor(private reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
@@ -37,6 +39,10 @@ export class FeatureGuard implements CanActivate {
     }
 
     if (!enabledSlugs.includes(requiredFeature)) {
+      const tenantId = store?.id ?? request.tenant?.id;
+      this.logger.warn(
+        `Feature authorization denied feature="${requiredFeature}" tenantId=${tenantId ?? 'unknown'}`,
+      );
       throw new ForbiddenException(
         `Feature "${requiredFeature}" is not enabled for this store. Contact support to enable it.`,
       );

@@ -1,13 +1,16 @@
-import { BadRequestException, Injectable, Inject } from '@nestjs/common';
+import { BadRequestException, Injectable, Inject, Logger } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 import { NavigationItemDto } from './dto/save-navigation.dto';
+import { logLifecycleAction } from '@Common/utils/lifecycle-log.util';
 
 export const STOREFRONT_NAV_KEY = 'storefront_nav_v1';
 
 @Injectable()
 export class AdminNavigationService {
+  private readonly logger = new Logger(AdminNavigationService.name);
+
   constructor(@Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>) {}
 
   async getNavigation(tenantId: number) {
@@ -36,8 +39,6 @@ export class AdminNavigationService {
       throw new BadRequestException("Body 'items' must be a JSON array.");
     }
 
-    // app_settings.value_json is jsonb. The pg driver serializes JS Array values as
-    // PostgreSQL array literals ({...}), not JSON arrays — pass JSON text instead.
     const valueJson = JSON.stringify(items);
 
     await this.db
@@ -56,6 +57,7 @@ export class AdminNavigationService {
       )
       .execute();
 
+    logLifecycleAction(this.logger, 'navigation', 'update', STOREFRONT_NAV_KEY, tenantId);
     return this.getNavigation(tenantId);
   }
 }

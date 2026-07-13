@@ -1,15 +1,22 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { BrandsRepository } from './brands.repository';
 import { CreateBrandDto } from './dto/create-brand.dto';
 import { UpdateBrandDto } from './dto/update-brand.dto';
-import {
-  getCatalogLifecycleStatus,
-  parseCatalogLifecycleFilter,
-} from '@Common/utils/catalog-lifecycle';
+import { parseCatalogLifecycleFilter } from '@Common/utils/catalog-lifecycle';
+import { runDbOperation } from '@Common/utils/database-error.util';
+import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
+import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
+import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 
 @Injectable()
 export class BrandsService {
+  private readonly logger = new Logger(BrandsService.name);
+
   constructor(private readonly repository: BrandsRepository) {}
+
+  private get tenantId(): number | undefined {
+    return tenantLocalStorage.getStore()?.id;
+  }
 
   async findAll(_tenantId: number, statusInput?: string) {
     const status = parseCatalogLifecycleFilter(statusInput);
@@ -34,29 +41,34 @@ export class BrandsService {
 
   async create(dto: CreateBrandDto, _tenantId: number) {
     try {
-      return await this.repository.create(dto);
-    } catch (error: any) {
-      if (error.code === '23505') {
-        throw new BadRequestException('Brand with this name or slug already exists');
-      }
+      const created = await runDbOperation(
+        () => this.repository.create(dto),
+        { entity: 'brand' },
+      );
+      logLifecycleAction(this.logger, 'brand', 'create', created.id, this.tenantId);
+      return created;
+    } catch (error) {
+      logTransactionFailure(this.logger, 'brand', 'create', error);
       throw error;
     }
   }
 
   async update(id: number, dto: UpdateBrandDto, tenantId: number) {
     const existing = await this.findOne(id, tenantId);
-    this.assertNotArchived(existing, 'updated');
+    assertNotArchived(existing, 'updated', 'brands', false);
 
     try {
-      const updated = await this.repository.update(id, dto);
+      const updated = await runDbOperation(
+        () => this.repository.update(id, dto),
+        { entity: 'brand' },
+      );
       if (!updated) {
         throw new NotFoundException(`Brand with ID ${id} not found`);
       }
+      logLifecycleAction(this.logger, 'brand', 'update', id, this.tenantId);
       return updated;
-    } catch (error: any) {
-      if (error.code === '23505') {
-        throw new BadRequestException('Brand with this name or slug already exists');
-      }
+    } catch (error) {
+      logTransactionFailure(this.logger, 'brand', 'update', error);
       throw error;
     }
   }
@@ -66,6 +78,7 @@ export class BrandsService {
     if (!archived) {
       throw new NotFoundException(`Brand with ID ${id} not found`);
     }
+    logLifecycleAction(this.logger, 'brand', 'archive', id, this.tenantId);
     return archived;
   }
 
@@ -79,24 +92,21 @@ export class BrandsService {
     if (!existing) {
       throw new NotFoundException(`Brand with ID ${id} not found`);
     }
-    if (existing.status !== 'deleted') {
-      throw new BadRequestException('Only archived brands can be restored');
-    }
+    assertRestorable(existing, 'brands');
 
-    const restored = await this.repository.restore(id);
-    if (!restored) {
-      throw new NotFoundException(`Brand with ID ${id} not found`);
-    }
-    return restored;
-  }
-
-  private assertNotArchived(
-    row: { status?: string; deleted_at?: Date | null },
-    action: string,
-  ) {
-    const status = row.status ?? getCatalogLifecycleStatus(true, row.deleted_at ?? null, false);
-    if (status === 'deleted') {
-      throw new BadRequestException(`Archived brands cannot be ${action}`);
+    try {
+      const restored = await runDbOperation(
+        () => this.repository.restore(id),
+        { entity: 'brand', restore: true },
+      );
+      if (!restored) {
+        throw new NotFoundException(`Brand with ID ${id} not found`);
+      }
+      logLifecycleAction(this.logger, 'brand', 'restore', id, this.tenantId);
+      return restored;
+    } catch (error) {
+      logTransactionFailure(this.logger, 'brand', 'restore', error);
+      throw error;
     }
   }
 }

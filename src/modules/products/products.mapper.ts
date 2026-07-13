@@ -1,6 +1,7 @@
 import { computeFinalPrice } from './utils/pricing.util';
 import { buildVariantDisplayName } from './utils/variant-display-name.helper';
 import { getCatalogLifecycleStatus } from '@Common/utils/catalog-lifecycle';
+import { computeProductAvailability } from '@Common/utils/product-availability';
 
 export function mapVariantRow(
   row: any,
@@ -61,6 +62,7 @@ export function mapProductDetail(product: any, variants: any[], extras: any) {
   );
 
   const status = getCatalogLifecycleStatus(product.is_active, product.deleted_at ?? null);
+  const availability = computeProductAvailability(product, variants);
 
   return {
     id: product.id,
@@ -77,6 +79,10 @@ export function mapProductDetail(product: any, variants: any[], extras: any) {
     is_active: product.is_active,
     deleted_at: product.deleted_at ?? null,
     status,
+    activeVariantCount: availability.activeVariantCount,
+    hasActiveVariants: availability.hasActiveVariants,
+    noActiveVariants: availability.noActiveVariants,
+    isPurchasable: availability.isPurchasable,
     showMrp: flags.showMrp,
     show_mrp: flags.showMrp,
     createdAt: product.created_at,
@@ -106,6 +112,7 @@ export function mapProductDetail(product: any, variants: any[], extras: any) {
 
 export function mapProductListItem(row: any, variants: any[]) {
   const status = getCatalogLifecycleStatus(row.is_active, row.deleted_at ?? null);
+  const availability = computeProductAvailability(row, variants);
 
   return {
     id: row.id,
@@ -121,6 +128,10 @@ export function mapProductListItem(row: any, variants: any[]) {
     is_active: row.is_active,
     deleted_at: row.deleted_at ?? null,
     status,
+    activeVariantCount: availability.activeVariantCount,
+    hasActiveVariants: availability.hasActiveVariants,
+    noActiveVariants: availability.noActiveVariants,
+    isPurchasable: availability.isPurchasable,
     primaryImageUrl: row.primary_image_url,
     primary_image_url: row.primary_image_url,
     variantCount: Number(row.variant_count ?? 0),
@@ -129,6 +140,8 @@ export function mapProductListItem(row: any, variants: any[]) {
       sku: v.sku,
       price: Number(v.selling_price),
       stockQuantity: v.stock_quantity,
+      isActive: v.is_active !== false,
+      is_active: v.is_active !== false,
     })),
   };
 }

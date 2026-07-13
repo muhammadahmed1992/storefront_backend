@@ -158,6 +158,7 @@ export interface Ingredients {
 export interface MarketingCampaigns {
   code: string | null;
   created_at: Generated<Timestamp | null>;
+  deleted_at: Timestamp | null;
   description: string | null;
   discount_type: string;
   discount_value: Numeric;
@@ -319,6 +320,7 @@ export interface ProductVariants {
 export interface PromoCodes {
   code: string;
   created_at: Generated<Timestamp | null>;
+  deleted_at: Timestamp | null;
   discount_type: Generated<string>;
   discount_value: Numeric;
   id: Generated<number>;

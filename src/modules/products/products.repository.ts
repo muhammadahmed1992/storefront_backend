@@ -1,4 +1,4 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable, Inject, BadRequestException } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
@@ -129,7 +129,7 @@ export class ProductsRepository extends BaseRepository {
     });
   }
 
-  async archive(id: number): Promise<boolean> {
+  async archive(id: number): Promise<number | null> {
     const row = await applyNotDeleted(
       this.db
         .updateTable('products')
@@ -139,11 +139,11 @@ export class ProductsRepository extends BaseRepository {
     )
       .returning('id')
       .executeTakeFirst();
-    return !!row;
+    return row?.id ?? null;
   }
 
   /** @deprecated Use archive() */
-  async softDelete(id: number): Promise<boolean> {
+  async softDelete(id: number): Promise<number | null> {
     return this.archive(id);
   }
 
@@ -169,30 +169,31 @@ export class ProductsRepository extends BaseRepository {
     ).executeTakeFirst();
   }
 
-  async findDetailById(id: number) {
-    const product = await applyNotDeleted(
-      this.db
-        .selectFrom('products as p')
-        .leftJoin('categories as c', 'c.id', 'p.category_id')
-        .leftJoin('brands as b', 'b.id', 'p.brand_id')
-        .select([
-          'p.id',
-          'p.name',
-          'p.slug',
-          'p.description',
-          'p.category_id',
-          'c.name as category_name',
-          'p.brand_id',
-          'b.name as brand_name',
-          'p.is_active',
-          'p.deleted_at',
-          'p.show_mrp',
-          'p.created_at',
-        ])
-        .where('p.id', '=', id)
-        .where('p.tenant_id', '=', this.tenantId),
-      'p',
-    ).executeTakeFirst();
+  async findDetailById(id: number, options?: { includeArchived?: boolean }) {
+    let productQuery = this.db
+      .selectFrom('products as p')
+      .leftJoin('categories as c', 'c.id', 'p.category_id')
+      .leftJoin('brands as b', 'b.id', 'p.brand_id')
+      .select([
+        'p.id',
+        'p.name',
+        'p.slug',
+        'p.description',
+        'p.category_id',
+        'c.name as category_name',
+        'p.brand_id',
+        'b.name as brand_name',
+        'p.is_active',
+        'p.deleted_at',
+        'p.show_mrp',
+        'p.created_at',
+      ])
+      .where('p.id', '=', id)
+      .where('p.tenant_id', '=', this.tenantId);
+
+    const product = options?.includeArchived
+      ? await productQuery.executeTakeFirst()
+      : await applyNotDeleted(productQuery, 'p').executeTakeFirst();
 
     if (!product) return null;
 
@@ -290,6 +291,20 @@ export class ProductsRepository extends BaseRepository {
     if (filter.brandId) {
       base = base.where('p.brand_id', '=', filter.brandId);
     }
+    if (filter.purchasable) {
+      base = base
+        .where('p.is_active', '=', true)
+        .where((eb) =>
+          eb.exists(
+            eb
+              .selectFrom('product_variants as pv_p')
+              .select('pv_p.id')
+              .whereRef('pv_p.product_id', '=', 'p.id')
+              .where('pv_p.tenant_id', '=', this.tenantId)
+              .where('pv_p.is_active', '=', true),
+          ),
+        );
+    }
 
     const rows = await base
       .select([
@@ -319,7 +334,7 @@ export class ProductsRepository extends BaseRepository {
         ? []
         : await this.db
             .selectFrom('product_variants')
-            .select(['id', 'product_id', 'sku', 'selling_price', 'stock_quantity'])
+            .select(['id', 'product_id', 'sku', 'selling_price', 'stock_quantity', 'is_active'])
             .where('product_id', 'in', productIds)
             .where('tenant_id', '=', this.tenantId)
             .execute();
@@ -491,7 +506,9 @@ export class ProductsRepository extends BaseRepository {
           .executeTakeFirst();
 
         if (!updated) {
-          throw new Error(`Variant ${v.id} not found on product ${productId}`);
+          throw new BadRequestException(
+            `Variant ${v.id} not found on product ${productId}`,
+          );
         }
         await this.replaceVariantAttributes(trx, productId, v.id, resolved);
       } else {

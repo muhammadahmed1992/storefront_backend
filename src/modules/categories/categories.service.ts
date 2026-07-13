@@ -1,11 +1,12 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { CategoriesRepository } from './categories.repository';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
-import {
-  getCatalogLifecycleStatus,
-  parseCatalogLifecycleFilter,
-} from '@Common/utils/catalog-lifecycle';
+import { parseCatalogLifecycleFilter } from '@Common/utils/catalog-lifecycle';
+import { runDbOperation } from '@Common/utils/database-error.util';
+import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
+import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
+import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 
 export interface CategoryTree {
   id: number;
@@ -22,7 +23,13 @@ export interface CategoryTree {
 
 @Injectable()
 export class CategoriesService {
+  private readonly logger = new Logger(CategoriesService.name);
+
   constructor(private readonly repository: CategoriesRepository) {}
+
+  private get tenantId(): number | undefined {
+    return tenantLocalStorage.getStore()?.id;
+  }
 
   async findAll(_tenantId: number, statusInput?: string) {
     const status = parseCatalogLifecycleFilter(statusInput);
@@ -59,22 +66,21 @@ export class CategoriesService {
     }
 
     try {
-      const created = await this.repository.create(categoryDto);
-      if (brandIds !== undefined) {
-        await this.repository.syncBrandLinks(created.id, brandIds);
-      }
+      const created = await runDbOperation(
+        () => this.repository.create(categoryDto, brandIds),
+        { entity: 'category' },
+      );
+      logLifecycleAction(this.logger, 'category', 'create', created.id, this.tenantId);
       return created;
-    } catch (error: any) {
-      if (error.code === '23505') {
-        throw new BadRequestException('Category with this name or slug already exists');
-      }
+    } catch (error) {
+      logTransactionFailure(this.logger, 'category', 'create', error);
       throw error;
     }
   }
 
   async update(id: number, dto: UpdateCategoryDto, tenantId: number) {
     const existing = await this.findOne(id, tenantId);
-    this.assertNotArchived(existing, 'updated');
+    assertNotArchived(existing, 'updated', 'categories');
 
     if (dto.parentId !== undefined) {
       if (dto.parentId === id) {
@@ -89,18 +95,17 @@ export class CategoriesService {
     const { brandIds, ...categoryDto } = dto;
 
     try {
-      const updated = await this.repository.update(id, categoryDto);
+      const updated = await runDbOperation(
+        () => this.repository.update(id, categoryDto, brandIds),
+        { entity: 'category' },
+      );
       if (!updated) {
         throw new NotFoundException(`Category with ID ${id} not found`);
       }
-      if (brandIds !== undefined) {
-        await this.repository.syncBrandLinks(id, brandIds);
-      }
+      logLifecycleAction(this.logger, 'category', 'update', id, this.tenantId);
       return updated;
-    } catch (error: any) {
-      if (error.code === '23505') {
-        throw new BadRequestException('Category with this name or slug already exists');
-      }
+    } catch (error) {
+      logTransactionFailure(this.logger, 'category', 'update', error);
       throw error;
     }
   }
@@ -115,6 +120,7 @@ export class CategoriesService {
     if (!archived) {
       throw new NotFoundException(`Category with ID ${id} not found`);
     }
+    logLifecycleAction(this.logger, 'category', 'archive', id, this.tenantId);
     return archived;
   }
 
@@ -128,26 +134,21 @@ export class CategoriesService {
     if (!existing) {
       throw new NotFoundException(`Category with ID ${id} not found`);
     }
-    if (existing.status !== 'deleted') {
-      throw new BadRequestException('Only archived categories can be restored');
-    }
+    assertRestorable(existing, 'categories');
 
-    const restored = await this.repository.restore(id);
-    if (!restored) {
-      throw new NotFoundException(`Category with ID ${id} not found`);
-    }
-    return restored;
-  }
-
-  private assertNotArchived(
-    row: { status?: string; deleted_at?: Date | null; is_active?: boolean | null },
-    action: string,
-  ) {
-    const status =
-      row.status ??
-      getCatalogLifecycleStatus(row.is_active, row.deleted_at ?? null);
-    if (status === 'deleted') {
-      throw new BadRequestException(`Archived categories cannot be ${action}`);
+    try {
+      const restored = await runDbOperation(
+        () => this.repository.restore(id),
+        { entity: 'category', restore: true },
+      );
+      if (!restored) {
+        throw new NotFoundException(`Category with ID ${id} not found`);
+      }
+      logLifecycleAction(this.logger, 'category', 'restore', id, this.tenantId);
+      return restored;
+    } catch (error) {
+      logTransactionFailure(this.logger, 'category', 'restore', error);
+      throw error;
     }
   }
 

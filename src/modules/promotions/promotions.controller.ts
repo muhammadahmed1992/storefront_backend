@@ -6,10 +6,9 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   ParseIntPipe,
   UseGuards,
-  HttpCode,
-  HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { PromotionsService } from './promotions.service';
@@ -18,6 +17,7 @@ import { FeatureGuard } from '@Common/guards/feature.guard';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 import { RequireFeature } from '@Common/decorators/require-feature.decorator';
 import { CreatePromoCodeDto, UpdatePromoCodeDto, PromoCodeResponseDto } from './dto/promo-code.dto';
+import { CatalogListQueryDto } from '@Common/dto/catalog-list-query.dto';
 
 @ApiTags('Promotions & Promo Codes')
 @ApiBearerAuth()
@@ -31,8 +31,8 @@ export class PromotionsController {
   @Get()
   @ApiOperation({ summary: 'Get all promo codes for tenant' })
   @ApiResponse({ status: 200, description: 'List of promo codes', type: [PromoCodeResponseDto] })
-  async findAll() {
-    return this.promotionsService.findAll();
+  async findAll(@Query() query: CatalogListQueryDto) {
+    return this.promotionsService.findAll(query.status);
   }
 
   @Get(':id')
@@ -60,10 +60,16 @@ export class PromotionsController {
   }
 
   @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete promo code' })
-  @ApiResponse({ status: 204, description: 'Promo code deleted successfully' })
+  @ApiOperation({ summary: 'Archive promo code' })
+  @ApiResponse({ status: 200, description: 'Promo code archived successfully', type: PromoCodeResponseDto })
   async delete(@Param('id', ParseIntPipe) id: number) {
-    await this.promotionsService.delete(id);
+    return this.promotionsService.archive(id);
+  }
+
+  @Post(':id/restore')
+  @ApiOperation({ summary: 'Restore archived promo code' })
+  @ApiResponse({ status: 200, description: 'Promo code restored successfully', type: PromoCodeResponseDto })
+  async restore(@Param('id', ParseIntPipe) id: number) {
+    return this.promotionsService.restore(id);
   }
 }

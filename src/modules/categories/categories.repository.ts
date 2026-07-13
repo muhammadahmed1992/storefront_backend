@@ -1,5 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, Transaction } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 import { BaseRepository } from '@DataAccess/base.repository';
@@ -10,6 +10,8 @@ import {
   CatalogLifecycleStatus,
   toCatalogResponse,
 } from '@Common/utils/catalog-lifecycle';
+
+type DbOrTrx = Kysely<DB> | Transaction<DB>;
 
 @Injectable()
 export class CategoriesRepository extends BaseRepository {
@@ -74,35 +76,85 @@ export class CategoriesRepository extends BaseRepository {
     return rows.map((row) => toCatalogResponse(row));
   }
 
-  async create(dto: CreateCategoryDto) {
-    const row = await this.db
-      .insertInto('categories')
-      .values({
-        tenant_id: this.tenantId,
-        name: dto.name,
-        slug: dto.slug || this.generateSlug(dto.name),
-        description: dto.description || null,
-        image_url: dto.imageUrl || null,
-        parent_id: dto.parentId || null,
-        display_order: dto.displayOrder || null,
-        is_active: dto.isActive ?? true,
-        deleted_at: null,
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+  async create(dto: CreateCategoryDto, brandIds?: number[]) {
+    return this.db.transaction().execute(async (trx) => {
+      const row = await trx
+        .insertInto('categories')
+        .values({
+          tenant_id: this.tenantId,
+          name: dto.name,
+          slug: dto.slug || this.generateSlug(dto.name),
+          description: dto.description || null,
+          image_url: dto.imageUrl || null,
+          parent_id: dto.parentId || null,
+          display_order: dto.displayOrder || null,
+          is_active: dto.isActive ?? true,
+          deleted_at: null,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
 
-    return toCatalogResponse(row);
+      if (brandIds !== undefined) {
+        await this.syncBrandLinksInTrx(trx, row.id, brandIds);
+      }
+
+      return toCatalogResponse(row);
+    });
   }
 
+  async update(id: number, dto: UpdateCategoryDto, brandIds?: number[]) {
+    return this.db.transaction().execute(async (trx) => {
+      const updateData: Record<string, unknown> = {};
+
+      if (dto.name !== undefined) updateData.name = dto.name;
+      if (dto.slug !== undefined) updateData.slug = dto.slug;
+      if (dto.description !== undefined) updateData.description = dto.description;
+      if (dto.imageUrl !== undefined) updateData.image_url = dto.imageUrl;
+      if (dto.parentId !== undefined) updateData.parent_id = dto.parentId;
+      if (dto.displayOrder !== undefined) updateData.display_order = dto.displayOrder;
+      if (dto.isActive !== undefined) updateData.is_active = dto.isActive;
+
+      updateData.updated_at = new Date();
+
+      const row = await applyCatalogLifecycleFilter(
+        trx
+          .updateTable('categories')
+          .set(updateData)
+          .where('id', '=', id)
+          .where('tenant_id', '=', this.tenantId),
+        'active',
+      )
+        .returningAll()
+        .executeTakeFirst();
+
+      if (!row) {
+        return undefined;
+      }
+
+      if (brandIds !== undefined) {
+        await this.syncBrandLinksInTrx(trx, id, brandIds);
+      }
+
+      return toCatalogResponse(row);
+    });
+  }
+
+  /** @deprecated Use create/update with brandIds in the same transaction. */
   async syncBrandLinks(categoryId: number, brandIds: number[]) {
-    await this.db
+    return this.db.transaction().execute(async (trx) => {
+      await this.syncBrandLinksInTrx(trx, categoryId, brandIds);
+    });
+  }
+
+  private async syncBrandLinksInTrx(trx: DbOrTrx, categoryId: number, brandIds: number[]) {
+    await trx
       .deleteFrom('category_brands')
       .where('category_id', '=', categoryId)
       .execute();
 
     if (!brandIds.length) return;
 
-    await this.db
+    await trx
       .insertInto('category_brands')
       .values(
         brandIds.map((brandId) => ({
@@ -112,33 +164,6 @@ export class CategoriesRepository extends BaseRepository {
         })),
       )
       .execute();
-  }
-
-  async update(id: number, dto: UpdateCategoryDto) {
-    const updateData: Record<string, unknown> = {};
-
-    if (dto.name !== undefined) updateData.name = dto.name;
-    if (dto.slug !== undefined) updateData.slug = dto.slug;
-    if (dto.description !== undefined) updateData.description = dto.description;
-    if (dto.imageUrl !== undefined) updateData.image_url = dto.imageUrl;
-    if (dto.parentId !== undefined) updateData.parent_id = dto.parentId;
-    if (dto.displayOrder !== undefined) updateData.display_order = dto.displayOrder;
-    if (dto.isActive !== undefined) updateData.is_active = dto.isActive;
-
-    updateData.updated_at = new Date();
-
-    const row = await applyCatalogLifecycleFilter(
-      this.db
-        .updateTable('categories')
-        .set(updateData)
-        .where('id', '=', id)
-        .where('tenant_id', '=', this.tenantId),
-      'active',
-    )
-      .returningAll()
-      .executeTakeFirst();
-
-    return row ? toCatalogResponse(row) : undefined;
   }
 
   async archive(id: number) {

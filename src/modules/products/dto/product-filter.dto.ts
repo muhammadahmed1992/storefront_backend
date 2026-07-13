@@ -49,6 +49,15 @@ export class ProductFilterDto {
   @IsIn(CATALOG_LIFECYCLE_STATUSES)
   status?: CatalogLifecycleStatus;
 
+  @ApiPropertyOptional({
+    description:
+      'When true, only returns products that are purchasable (is_active and at least one active variant)',
+  })
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  purchasable?: boolean;
+
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()
   @Type(() => Number)

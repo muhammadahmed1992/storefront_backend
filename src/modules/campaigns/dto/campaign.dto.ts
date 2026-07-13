@@ -218,6 +218,8 @@ export class CampaignResponseDto {
   validFrom: Date;
   validUntil: Date;
   isActive: boolean;
+  status: string;
+  deletedAt: Date | null;
   targetType: string;
   categoryIds: number[];
   brandIds: number[];

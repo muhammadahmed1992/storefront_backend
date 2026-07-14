@@ -473,7 +473,11 @@ export class ProductsRepository extends BaseRepository {
 
     for (const row of existing) {
       if (!keepIds.has(row.id)) {
-        await trx.deleteFrom('product_variants').where('id', '=', row.id).execute();
+        await trx
+          .deleteFrom('product_variants')
+          .where('id', '=', row.id)
+          .where('tenant_id', '=', this.tenantId)
+          .execute();
       }
     }
 

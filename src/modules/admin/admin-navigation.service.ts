@@ -4,6 +4,7 @@ import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 import { NavigationItemDto } from './dto/save-navigation.dto';
 import { logLifecycleAction } from '@Common/utils/lifecycle-log.util';
+import { TenantOwnershipService } from '@Common/services/tenant-ownership.service';
 
 export const STOREFRONT_NAV_KEY = 'storefront_nav_v1';
 
@@ -11,7 +12,10 @@ export const STOREFRONT_NAV_KEY = 'storefront_nav_v1';
 export class AdminNavigationService {
   private readonly logger = new Logger(AdminNavigationService.name);
 
-  constructor(@Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>) {}
+  constructor(
+    @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
+    private readonly ownership: TenantOwnershipService,
+  ) {}
 
   async getNavigation(tenantId: number) {
     const row = await this.db
@@ -39,6 +43,8 @@ export class AdminNavigationService {
       throw new BadRequestException("Body 'items' must be a JSON array.");
     }
 
+    await this.assertNavigationReferences(items);
+
     const valueJson = JSON.stringify(items);
 
     await this.db
@@ -59,5 +65,25 @@ export class AdminNavigationService {
 
     logLifecycleAction(this.logger, 'navigation', 'update', STOREFRONT_NAV_KEY, tenantId);
     return this.getNavigation(tenantId);
+  }
+
+  private async assertNavigationReferences(items: NavigationItemDto[]) {
+    const brandIds = items.map((item) => item.brand_id).filter((id) => id > 0);
+    await this.ownership.assertBrandIds(brandIds);
+
+    const categoryIds: number[] = [];
+    for (const item of items) {
+      for (const group of item.groups ?? []) {
+        for (const link of group.links ?? []) {
+          if (link.category_id && link.category_id > 0) {
+            categoryIds.push(link.category_id);
+          }
+        }
+      }
+    }
+
+    if (categoryIds.length) {
+      await this.ownership.assertCatalogIds('category', categoryIds);
+    }
   }
 }

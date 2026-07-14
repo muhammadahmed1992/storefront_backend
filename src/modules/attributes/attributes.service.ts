@@ -8,15 +8,23 @@ import {
   validateAttributeTypeRules,
   slugifyAttributeName,
 } from '@Common/utils/attribute-validation.util';
+import { TenantOwnershipService } from '@Common/services/tenant-ownership.service';
 
 @Injectable()
 export class AttributesService {
   private readonly logger = new Logger(AttributesService.name);
 
-  constructor(private readonly repository: AttributesRepository) {}
+  constructor(
+    private readonly repository: AttributesRepository,
+    private readonly ownership: TenantOwnershipService,
+  ) {}
 
   async createAttributeType(_tenantId: number, dto: CreateAttributeTypeDto) {
     validateAttributeTypeRules(dto);
+
+    if (dto.category_id) {
+      await this.ownership.assertCategoryId(dto.category_id);
+    }
 
     if (dto.data_type === 'select' && dto.creates_variants) {
       // select types use attribute_values; variant flag is allowed
@@ -54,6 +62,10 @@ export class AttributesService {
   async updateAttributeType(_tenantId: number, id: number, dto: UpdateAttributeTypeDto) {
     const existing = await this.findAttributeTypeById(_tenantId, id);
     validateAttributeTypeRules({ ...existing, ...dto });
+
+    if (dto.category_id) {
+      await this.ownership.assertCategoryId(dto.category_id);
+    }
 
     if (dto.data_type === 'select') {
       // Values managed via attribute_values endpoints

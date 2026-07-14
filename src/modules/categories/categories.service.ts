@@ -6,6 +6,7 @@ import { parseCatalogLifecycleFilter } from '@Common/utils/catalog-lifecycle';
 import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
+import { TenantOwnershipService } from '@Common/services/tenant-ownership.service';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 
 export interface CategoryTree {
@@ -25,7 +26,10 @@ export interface CategoryTree {
 export class CategoriesService {
   private readonly logger = new Logger(CategoriesService.name);
 
-  constructor(private readonly repository: CategoriesRepository) {}
+  constructor(
+    private readonly repository: CategoriesRepository,
+    private readonly ownership: TenantOwnershipService,
+  ) {}
 
   private get tenantId(): number | undefined {
     return tenantLocalStorage.getStore()?.id;
@@ -65,6 +69,10 @@ export class CategoriesService {
       await this.validateParent(categoryDto.parentId, tenantId);
     }
 
+    if (brandIds?.length) {
+      await this.ownership.assertBrandIds(brandIds);
+    }
+
     try {
       const created = await runDbOperation(
         () => this.repository.create(categoryDto, brandIds),
@@ -93,6 +101,10 @@ export class CategoriesService {
     }
 
     const { brandIds, ...categoryDto } = dto;
+
+    if (brandIds !== undefined && brandIds.length) {
+      await this.ownership.assertBrandIds(brandIds);
+    }
 
     try {
       const updated = await runDbOperation(
@@ -170,10 +182,7 @@ export class CategoriesService {
   }
 
   private async validateParent(parentId: number, _tenantId: number) {
-    const parent = await this.repository.findById(parentId);
-    if (!parent || parent.status === 'deleted') {
-      throw new BadRequestException(`Parent category with ID ${parentId} not found`);
-    }
+    await this.ownership.assertCategoryId(parentId);
   }
 
   private async checkCircularReference(

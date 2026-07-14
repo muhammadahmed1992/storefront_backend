@@ -18,11 +18,13 @@ import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
-import { applyCatalogActive } from '@Common/utils/soft-delete';
 import { getCatalogLifecycleStatus } from '@Common/utils/catalog-lifecycle';
 import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
+import { TenantOwnershipService } from '@Common/services/tenant-ownership.service';
+import { ProductAttributeDto } from './dto/product-attribute.dto';
+import { ProductIngredientDto } from './dto/product-ingredient.dto';
 
 @Injectable()
 export class ProductsService {
@@ -31,6 +33,7 @@ export class ProductsService {
   constructor(
     private readonly repository: ProductsRepository,
     private readonly attributeResolver: AttributeValueResolverService,
+    private readonly ownership: TenantOwnershipService,
     @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
   ) {}
 
@@ -43,6 +46,8 @@ export class ProductsService {
   async create(dto: CreateProductDto) {
     this.validateProductDto(dto);
     await this.assertCategoryAndBrand(dto.categoryId, dto.brandId);
+    await this.assertProductAttributes(dto.attributes ?? []);
+    await this.assertIngredients(dto.ingredients ?? []);
     const resolved = await this.resolveAllVariantAttributes(dto.variants ?? [], 'create');
 
     try {
@@ -83,6 +88,14 @@ export class ProductsService {
 
     if (dto.variants) {
       this.validateVariants(dto.variants);
+    }
+
+    if (dto.attributes !== undefined) {
+      await this.assertProductAttributes(dto.attributes);
+    }
+
+    if (dto.ingredients !== undefined) {
+      await this.assertIngredients(dto.ingredients);
     }
 
     const resolved = dto.variants
@@ -253,6 +266,7 @@ export class ProductsService {
       }
 
       if (valueId > 0) {
+        await this.ownership.assertAttributeValueIds([valueId], attr.attributeTypeId);
         resolved.push({
           attributeTypeId: attr.attributeTypeId,
           attributeValueId: valueId,
@@ -264,30 +278,28 @@ export class ProductsService {
   }
 
   private async assertCategoryAndBrand(categoryId: number, brandId: number) {
-    const category = await applyCatalogActive(
-      this.db
-        .selectFrom('categories')
-        .select('id')
-        .where('id', '=', categoryId)
-        .where('tenant_id', '=', this.tenantId),
-    ).executeTakeFirst();
+    await this.ownership.assertCatalogIds('category', [categoryId]);
+    await this.ownership.assertCatalogIds('brand', [brandId]);
+  }
 
-    if (!category) {
-      throw new BadRequestException(`Category ${categoryId} not found`);
+  private async assertProductAttributes(attrs: ProductAttributeDto[]) {
+    const typeIds = attrs
+      .map((a) => a.attributeTypeId)
+      .filter((id): id is number => !!id && id > 0);
+    await this.ownership.assertAttributeTypeIds(typeIds);
+
+    for (const attr of attrs) {
+      if (attr.attributeValueId && attr.attributeValueId > 0 && attr.attributeTypeId) {
+        await this.ownership.assertAttributeValueIds(
+          [attr.attributeValueId],
+          attr.attributeTypeId,
+        );
+      }
     }
+  }
 
-    const brand = await applyCatalogActive(
-      this.db
-        .selectFrom('brands')
-        .select('id')
-        .where('id', '=', brandId)
-        .where('tenant_id', '=', this.tenantId),
-      undefined,
-      false,
-    ).executeTakeFirst();
-
-    if (!brand) {
-      throw new BadRequestException(`Brand ${brandId} not found`);
-    }
+  private async assertIngredients(ingredients: ProductIngredientDto[]) {
+    const ids = ingredients.map((i) => i.ingredientId);
+    await this.ownership.assertIngredientIds(ids);
   }
 }

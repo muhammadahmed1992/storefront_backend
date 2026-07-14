@@ -19,14 +19,16 @@ import {
   CampaignTargetIds,
   CampaignTargetIdsInput,
   EntityTargetType,
+  dedupePositiveIntIds,
   emptyCampaignTargetIds,
   getTargetIdsForCampaignType,
+  IDS_KEY_BY_CAMPAIGN_TARGET,
   isEntityTargetType,
   normalizeCampaignTargetType,
   RESPONSE_KEY_BY_ENTITY,
   toEntityTargetType,
 } from './campaign-target.constants';
-import { applyCatalogActive, applyNotDeleted } from '@Common/utils/soft-delete';
+import { applyNotDeleted } from '@Common/utils/soft-delete';
 import {
   applyCatalogLifecycleFilter,
   getCampaignDisplayStatus,
@@ -35,6 +37,7 @@ import {
 import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
+import { TenantOwnershipService } from '@Common/services/tenant-ownership.service';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
 
@@ -42,7 +45,10 @@ type DbOrTrx = Kysely<DB> | Transaction<DB>;
 export class CampaignsService extends BaseRepository {
   private readonly logger = new Logger(CampaignsService.name);
 
-  constructor(@Inject(DATABASE_CONNECTION) db: Kysely<DB>) {
+  constructor(
+    @Inject(DATABASE_CONNECTION) db: Kysely<DB>,
+    private readonly ownership: TenantOwnershipService,
+  ) {
     super(db);
   }
 
@@ -97,61 +103,10 @@ export class CampaignsService extends BaseRepository {
     return map;
   }
 
-  private async countExistingEntityIds(
-    entityType: EntityTargetType,
-    ids: number[],
-  ): Promise<number> {
-    switch (entityType) {
-      case 'category':
-        return (
-          await applyCatalogActive(
-            this.db
-              .selectFrom('categories')
-              .select('id')
-              .where('tenant_id', '=', this.tenantId)
-              .where('id', 'in', ids),
-          ).execute()
-        ).length;
-
-      case 'brand':
-        return (
-          await applyCatalogActive(
-            this.db
-              .selectFrom('brands')
-              .select('id')
-              .where('tenant_id', '=', this.tenantId)
-              .where('id', 'in', ids),
-            undefined,
-            false,
-          ).execute()
-        ).length;
-
-      case 'product':
-        return (
-          await applyCatalogActive(
-            this.db
-              .selectFrom('products')
-              .select('id')
-              .where('tenant_id', '=', this.tenantId)
-              .where('id', 'in', ids),
-          ).execute()
-        ).length;
-
-      case 'variant':
-        return (
-          await this.db
-            .selectFrom('product_variants')
-            .select('id')
-            .where('tenant_id', '=', this.tenantId)
-            .where('id', 'in', ids)
-            .execute()
-        ).length;
-    }
-  }
-
   private async assertTargetIds(
     targetType: CampaignTargetType,
     dto: CampaignTargetIdsInput,
+    db?: DbOrTrx,
   ) {
     if (targetType === 'store') return;
 
@@ -164,10 +119,56 @@ export class CampaignsService extends BaseRepository {
       );
     }
 
-    const foundCount = await this.countExistingEntityIds(entityType, targetIds);
-    if (foundCount !== targetIds.length) {
-      throw new BadRequestException(`One or more ${entityType} targets were not found`);
+    await this.assertEntityTargetIds(entityType, targetIds, db);
+  }
+
+  private async assertEntityTargetIds(
+    entityType: EntityTargetType,
+    ids: number[],
+    db?: DbOrTrx,
+  ) {
+    switch (entityType) {
+      case 'category':
+        await this.ownership.assertCatalogIds('category', ids, db);
+        break;
+      case 'brand':
+        await this.ownership.assertCatalogIds('brand', ids, db);
+        break;
+      case 'product':
+        await this.ownership.assertCatalogIds('product', ids, db);
+        break;
+      case 'variant':
+        await this.ownership.assertVariantIds(ids, db);
+        break;
     }
+  }
+
+  private shouldSyncCampaignTargets(dto: UpdateCampaignDto): boolean {
+    return (
+      dto.targetType !== undefined ||
+      dto.categoryIds !== undefined ||
+      dto.brandIds !== undefined ||
+      dto.productIds !== undefined ||
+      dto.variantIds !== undefined
+    );
+  }
+
+  private buildTargetSyncDto(
+    targetType: CampaignTargetType,
+    dto: UpdateCampaignDto,
+    existing: CampaignResponseDto,
+  ): CampaignTargetIdsInput {
+    if (targetType === 'store') {
+      return {};
+    }
+
+    const key = IDS_KEY_BY_CAMPAIGN_TARGET[targetType];
+    const fromDto = dto[key];
+    const fromExisting = existing[key];
+
+    return {
+      [key]: fromDto !== undefined ? fromDto : fromExisting,
+    };
   }
 
   private async clearTargets(db: DbOrTrx, campaignId: number) {
@@ -188,7 +189,7 @@ export class CampaignsService extends BaseRepository {
     if (targetType === 'store') return;
 
     const entityType = toEntityTargetType(targetType);
-    const targetIds = getTargetIdsForCampaignType(targetType, dto);
+    const targetIds = dedupePositiveIntIds(getTargetIdsForCampaignType(targetType, dto));
     if (!targetIds.length) return;
 
     await db
@@ -302,15 +303,23 @@ export class CampaignsService extends BaseRepository {
     const targetType = dto.targetType
       ? normalizeCampaignTargetType(dto.targetType)
       : normalizeCampaignTargetType(existing.targetType);
+    const shouldSyncTargets = this.shouldSyncCampaignTargets(dto);
+    const targetSyncDto = shouldSyncTargets
+      ? this.buildTargetSyncDto(targetType, dto, existing)
+      : null;
 
-    if (dto.targetType !== undefined) {
-      await this.assertTargetIds(targetType, dto);
+    if (shouldSyncTargets) {
+      await this.assertTargetIds(targetType, targetSyncDto ?? {});
     }
 
     try {
       await runDbOperation(
         () =>
           this.db.transaction().execute(async (trx) => {
+            if (shouldSyncTargets) {
+              await this.assertTargetIds(targetType, targetSyncDto ?? {}, trx);
+            }
+
             const updated = await trx
               .updateTable('marketing_campaigns')
               .set({
@@ -334,8 +343,8 @@ export class CampaignsService extends BaseRepository {
               throw new NotFoundException(`Campaign with ID ${id} not found`);
             }
 
-            if (dto.targetType !== undefined) {
-              await this.syncTargets(trx, id, targetType, dto);
+            if (shouldSyncTargets) {
+              await this.syncTargets(trx, id, targetType, targetSyncDto ?? {});
             }
           }),
         { entity: 'campaign' },

@@ -91,11 +91,8 @@ export class AuthController {
   @ApiCookieAuth('auth_token')
   @ApiOperation({ summary: 'Current authenticated user profile' })
   @ApiResponse({ status: 200, type: AuthUserDto })
-  async me(
-    @GetUser() user: UserContext,
-    @GetTenant() tenant: TenantContext | undefined,
-  ) {
-    return this.authService.getProfile(user.id, tenant?.id ?? null);
+  async me(@GetUser() user: UserContext) {
+    return this.authService.getProfile(user.id);
   }
 
   @Post('logout')

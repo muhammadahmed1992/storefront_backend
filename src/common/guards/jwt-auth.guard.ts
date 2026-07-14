@@ -1,15 +1,33 @@
-// src/common/guards/jwt-auth.guard.ts
-import { Injectable, CanActivate, ExecutionContext, UnauthorizedException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  UnauthorizedException,
+  Inject,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
+import { Kysely } from 'kysely';
+import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
+import { DB } from '@DataAccess/database.types';
+import { RolesLookupService } from '../services/roles-lookup.service';
+import { ROLE_SUPER_ADMIN } from '../constants/roles.constants';
+import {
+  AUTHENTICATION_FAILED_MESSAGE,
+  validateAuthenticatedSession,
+} from '../utils/auth-session.util';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private readonly jwtService: JwtService) {}
+  constructor(
+    private readonly jwtService: JwtService,
+    @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
+    private readonly rolesLookup: RolesLookupService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
-    const tenant = (request as any).tenant;
+    const requestTenant = (request as any).tenant;
 
     const bearer = request.headers.authorization;
     const bearerToken =
@@ -19,60 +37,52 @@ export class JwtAuthGuard implements CanActivate {
     const token = bearerToken || request.cookies?.['auth_token'];
 
     if (!token) {
-      throw new UnauthorizedException('Authentication credentials missing from secure state context.');
+      throw new UnauthorizedException(AUTHENTICATION_FAILED_MESSAGE);
     }
 
     try {
       const payload = await this.jwtService.verifyAsync(token);
-      
-      console.log('[DEBUG] JwtAuthGuard - decoded JWT payload:', JSON.stringify(payload, null, 2));
+      const sessionUser = await validateAuthenticatedSession(this.db, payload.sub);
 
-      // Super admins don't need tenant context
-      if (payload.isPlatformAdmin) {
+      if (sessionUser.is_platform_admin) {
         (request as any).user = {
-          id: payload.sub,
-          email: payload.email,
-          role_id: payload.roleId,
-          role: payload.roleName ?? 'super_admin',
+          id: sessionUser.id,
+          email: sessionUser.email,
+          role_id: sessionUser.role_id,
+          role: ROLE_SUPER_ADMIN,
           is_platform_admin: true,
           tenant_id: null,
           enabled_features: payload.enabledFeatures || [],
         };
-        console.log('[DEBUG] JwtAuthGuard - Super admin user object:', (request as any).user);
         return true;
       }
 
-      // Regular users need tenant context
-      if (!tenant) {
-        throw new UnauthorizedException('Tenant context must be established before executing authenticated queries.');
+      if (
+        requestTenant &&
+        (payload.tenantId !== requestTenant.id ||
+          sessionUser.tenant_id !== requestTenant.id)
+      ) {
+        throw new UnauthorizedException(AUTHENTICATION_FAILED_MESSAGE);
       }
 
-      // Isolation cross-check: stop cross-tenant token reuse on another domain
-      if (payload.tenantId !== tenant.id) {
-        throw new ForbiddenException(
-          'Token credentials are not valid for this storefront partition.',
-        );
-      }
+      const roleName = this.rolesLookup.getNameById(sessionUser.role_id);
 
-      // Append verified payload data
       (request as any).user = {
-        id: payload.sub,
-        email: payload.email,
-        role_id: payload.roleId,
-        role: payload.roleName ?? undefined,
-        is_platform_admin: payload.isPlatformAdmin || false,
-        tenant_id: payload.tenantId,
+        id: sessionUser.id,
+        email: sessionUser.email,
+        role_id: sessionUser.role_id,
+        role: roleName ?? undefined,
+        is_platform_admin: false,
+        tenant_id: sessionUser.tenant_id,
         enabled_features: payload.enabledFeatures || [],
       };
 
-      console.log('[DEBUG] JwtAuthGuard - Tenant admin user object:', (request as any).user);
-
       return true;
     } catch (error) {
-      if (error instanceof ForbiddenException || error instanceof UnauthorizedException) {
+      if (error instanceof UnauthorizedException) {
         throw error;
       }
-      throw new UnauthorizedException('Your storefront session signature is invalid or expired.');
+      throw new UnauthorizedException(AUTHENTICATION_FAILED_MESSAGE);
     }
   }
 }

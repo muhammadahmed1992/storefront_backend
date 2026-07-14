@@ -1,5 +1,14 @@
 import { IsEmail, IsNotEmpty, IsString, MinLength, IsOptional } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+function normalizeEmail({ value }: { value: unknown }) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : value;
+}
+
+function trimString({ value }: { value: unknown }) {
+  return typeof value === 'string' ? value.trim() : value;
+}
 
 export class RegisterDto {
   @ApiProperty({
@@ -7,6 +16,7 @@ export class RegisterDto {
     example: 'newuser@example.com',
     format: 'email',
   })
+  @Transform(normalizeEmail)
   @IsEmail({}, { message: 'Please provide a valid email address.' })
   email: string;
 
@@ -25,6 +35,7 @@ export class RegisterDto {
     description: 'User first name',
     example: 'John',
   })
+  @Transform(trimString)
   @IsString()
   @IsOptional()
   firstName?: string;
@@ -33,6 +44,7 @@ export class RegisterDto {
     description: 'User last name',
     example: 'Doe',
   })
+  @Transform(trimString)
   @IsString()
   @IsOptional()
   lastName?: string;

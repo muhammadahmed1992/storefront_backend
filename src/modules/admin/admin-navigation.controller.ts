@@ -24,6 +24,7 @@ export class AdminNavigationController {
   constructor(private readonly navigationService: AdminNavigationService) {}
 
   @Get('navigation')
+  @TenantAdminAuth()
   @ApiOperation({ summary: 'Get storefront navigation menu config' })
   async getNavigation(@GetTenant() tenant: TenantContext) {
     return this.navigationService.getNavigation(tenant.id);

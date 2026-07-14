@@ -1,5 +1,10 @@
 import { IsEmail, IsNotEmpty, IsString, MinLength } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
+
+function normalizeEmail({ value }: { value: unknown }) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : value;
+}
 
 export class LoginDto {
   @ApiProperty({
@@ -7,6 +12,7 @@ export class LoginDto {
     example: 'user@example.com',
     format: 'email',
   })
+  @Transform(normalizeEmail)
   @IsEmail({}, { message: 'Please provide a valid email address.' })
   email: string;
 

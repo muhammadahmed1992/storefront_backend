@@ -14,6 +14,10 @@ import {
 } from '@Common/constants/roles.constants';
 import { AuthUserDto } from './dto/auth-user.dto';
 import { isTenantOperational } from '@Common/utils/tenant-lifecycle';
+import {
+  INVALID_CREDENTIALS_MESSAGE,
+  validateAuthenticatedSession,
+} from '@Common/utils/auth-session.util';
 
 @Injectable()
 export class AuthService {
@@ -43,7 +47,7 @@ export class AuthService {
         .executeTakeFirstOrThrow();
     } catch (error: any) {
       if (error.code === '23505') {
-        throw new BadRequestException('An account with this email already exists on this storefront.');
+        throw new BadRequestException('Registration could not be completed.');
       }
       throw error;
     }
@@ -62,34 +66,8 @@ export class AuthService {
     };
   }
 
-  async getProfile(userId: number, tenantId: number | null): Promise<AuthUserDto> {
-    const user = await this.db
-      .selectFrom('users')
-      .select([
-        'id',
-        'email',
-        'first_name',
-        'last_name',
-        'role_id',
-        'is_active',
-        'is_platform_admin',
-        'tenant_id',
-      ])
-      .where('id', '=', userId)
-      .where((eb) =>
-        tenantId != null
-          ? eb.or([
-              eb('tenant_id', '=', tenantId),
-              eb('is_platform_admin', '=', true),
-            ])
-          : eb('is_platform_admin', '=', true),
-      )
-      .executeTakeFirst();
-
-    if (!user || !user.is_active) {
-      throw new UnauthorizedException('User not found or inactive.');
-    }
-
+  async getProfile(userId: number): Promise<AuthUserDto> {
+    const user = await validateAuthenticatedSession(this.db, userId);
     return this.toAuthUserDto(user);
   }
 
@@ -102,7 +80,7 @@ export class AuthService {
         .executeTakeFirst();
 
       if (!tenant || !isTenantOperational(tenant.is_active, tenant.deleted_at)) {
-        throw new UnauthorizedException('This storefront is unavailable.');
+        throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
       }
     }
 
@@ -135,16 +113,16 @@ export class AuthService {
     const user = await query.executeTakeFirst();
 
     if (!user || !user.password_hash) {
-      throw new UnauthorizedException('Invalid credentials.');
+      throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
     if (!user.is_active) {
-      throw new UnauthorizedException('This account has been deactivated.');
+      throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
     const passwordMatches = await bcrypt.compare(dto.password, user.password_hash);
     if (!passwordMatches) {
-      throw new UnauthorizedException('Invalid credentials.');
+      throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
     return user;
@@ -157,9 +135,6 @@ export class AuthService {
     is_platform_admin: boolean | null;
     tenant_id: number | null;
   }): Promise<string> {
-    console.log('[DEBUG] signUser - user.tenant_id:', user.tenant_id);
-    console.log('[DEBUG] signUser - user.is_platform_admin:', user.is_platform_admin);
-    
     let enabledFeatures: string[] = [];
     if (!user.is_platform_admin && user.tenant_id) {
       const features = await this.db
@@ -176,7 +151,6 @@ export class AuthService {
         .execute();
 
       enabledFeatures = features.map((f) => f.slug);
-      console.log('[DEBUG] signUser - queried features from DB:', enabledFeatures);
     }
 
     const roleName = this.rolesLookup.getNameById(user.role_id);
@@ -190,8 +164,6 @@ export class AuthService {
       isPlatformAdmin: user.is_platform_admin || false,
       enabledFeatures,
     };
-
-    console.log('[DEBUG] JWT payload being signed:', JSON.stringify(payload, null, 2));
 
     return this.jwtService.signAsync(payload);
   }
@@ -227,8 +199,6 @@ export class AuthService {
 
       enabledFeatures = features.map((f) => f.slug);
     }
-
-    console.log('[DEBUG] toAuthUserDto - user.tenant_id:', user.tenant_id, '- enabledFeatures:', enabledFeatures);
 
     return {
       id: user.id,

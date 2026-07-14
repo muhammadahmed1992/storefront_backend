@@ -10,6 +10,9 @@ import { DB } from './database.types'; // 1. Ensure DB type is imported here
 import { TenantTestController } from './tenant-test.controller';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
+const devControllers =
+  process.env.NODE_ENV !== 'production' ? [TenantTestController] : [];
+
 @Global()
 @Module({
   imports: [
@@ -48,7 +51,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
         },
       },
     ],
-  controllers: [TenantTestController],
+  controllers: devControllers,
   exports: [DATABASE_CONNECTION, JwtModule, TenantDomainCacheService],
 })
 export class DataAccessModule implements NestModule {

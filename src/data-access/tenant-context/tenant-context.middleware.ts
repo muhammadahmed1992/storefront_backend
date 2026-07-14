@@ -17,11 +17,10 @@ const PLATFORM_PATH_PREFIXES = [
   '/admin/tenants',
   '/admin/features',
   '/auth/logout',
-  '/auth/me',
 ];
 
 /** Routes that use tenant context when available but do not require it. */
-const OPTIONAL_TENANT_PATH_PREFIXES = ['/auth/login'];
+const OPTIONAL_TENANT_PATH_PREFIXES = ['/auth/login', '/auth/me'];
 
 function normalizeRequestPath(path: string): string {
   const withoutQuery = path.split('?')[0];

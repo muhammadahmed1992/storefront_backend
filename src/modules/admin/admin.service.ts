@@ -28,6 +28,11 @@ import {
   getTenantLifecycleStatus,
   parseTenantLifecycleFilter,
 } from '@Common/utils/tenant-lifecycle';
+import { TenantListQueryDto, TENANT_SORT_FIELDS } from './dto/tenant.dto';
+import { normalizePagination, buildPaginationMeta } from '@Common/query/pagination.util';
+import { resolveSort } from '@Common/query/sorting.util';
+import { applySearchFilter } from '@Common/query/search.util';
+import { buildPaginatedResponse } from '@Common/query/query-response.util';
 
 type TenantRow = {
   id: number;
@@ -59,18 +64,45 @@ export class AdminService {
 
   // ==================== TENANT MANAGEMENT ====================
 
-  async getAllTenants(statusInput?: string): Promise<TenantResponseDto[]> {
-    const status = parseTenantLifecycleFilter(statusInput);
+  async getAllTenants(query: TenantListQueryDto) {
+    const status = parseTenantLifecycleFilter(query.status);
+    const { page, limit, offset } = normalizePagination(query.page, query.limit);
+    const sort = resolveSort(
+      query.sort,
+      query.order,
+      TENANT_SORT_FIELDS,
+      'created_at',
+      'desc',
+    );
 
-    let query = this.db
-      .selectFrom('tenants')
+    let base = this.db.selectFrom('tenants');
+
+    base = applyTenantLifecycleFilter(base, status);
+
+    base = applySearchFilter(base, query.search, (q, pattern) =>
+      q.where((eb) =>
+        eb.or([
+          eb('name', 'ilike', pattern),
+          eb('domain_identifier', 'ilike', pattern),
+          eb('storage_key', 'ilike', pattern),
+        ]),
+      ),
+    );
+
+    const countRow = await base
+      .select((eb) => eb.fn.count<number>('id').as('total'))
+      .executeTakeFirst();
+    const total = Number(countRow?.total ?? 0);
+
+    const rows = await base
       .select(TENANT_SELECT)
-      .orderBy('created_at', 'desc');
+      .orderBy(sort.field as 'created_at', sort.order)
+      .limit(limit)
+      .offset(offset)
+      .execute();
 
-    query = applyTenantLifecycleFilter(query, status);
-
-    const rows = await query.execute();
-    return rows.map((row) => this.toTenantResponse(row));
+    const data = rows.map((row) => this.toTenantResponse(row));
+    return buildPaginatedResponse(data, buildPaginationMeta(page, limit, total));
   }
 
   async getTenantById(id: number): Promise<TenantResponseDto> {

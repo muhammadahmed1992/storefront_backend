@@ -44,7 +44,7 @@ export class AdminController {
   @ApiOperation({ summary: 'Get tenants by lifecycle status (Super Admin only)' })
   @ApiResponse({ status: 200, description: 'List of tenants', type: [TenantResponseDto] })
   async getAllTenants(@Query() query: TenantListQueryDto) {
-    return this.adminService.getAllTenants(query.status);
+    return this.adminService.getAllTenants(query);
   }
 
   @Get('tenants/:id')

@@ -5,7 +5,11 @@ import { DB } from '@DataAccess/database.types';
 import { BaseRepository } from '@DataAccess/base.repository';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
-import { ProductFilterDto } from './dto/product-filter.dto';
+import { ProductListQueryDto, PRODUCT_SORT_FIELDS } from './dto/product-list-query.dto';
+import { applyPositiveIntFilter } from '@Common/query/filtering.util';
+import { normalizePagination, buildPaginationMeta } from '@Common/query/pagination.util';
+import { resolveSort } from '@Common/query/sorting.util';
+import { applySearchFilter } from '@Common/query/search.util';
 import { CreateVariantDto } from './dto/create-variant.dto';
 import { ProductAttributeDto } from './dto/product-attribute.dto';
 import { ProductImageDto } from './dto/product-image.dto';
@@ -258,11 +262,20 @@ export class ProductsRepository extends BaseRepository {
     };
   }
 
-  async search(filter: ProductFilterDto) {
-    const page = filter.page && filter.page > 0 ? filter.page : 1;
-    const pageSize = filter.pageSize && filter.pageSize > 0 ? filter.pageSize : 24;
-    const offset = (page - 1) * pageSize;
-    const lifecycleStatus = this.resolveLifecycleStatus(filter);
+  async search(query: ProductListQueryDto) {
+    const { page, limit, offset } = normalizePagination(
+      query.page,
+      query.limit,
+      query.pageSize,
+    );
+    const lifecycleStatus = this.resolveLifecycleStatus(query);
+    const sort = resolveSort(
+      query.sort,
+      query.order,
+      PRODUCT_SORT_FIELDS,
+      'created_at',
+      'desc',
+    );
 
     let base = applyCatalogLifecycleFilter(
       this.db
@@ -279,19 +292,20 @@ export class ProductsRepository extends BaseRepository {
       { tableOrAlias: 'p' },
     );
 
-    if (filter.search?.trim()) {
-      const term = `%${filter.search.trim()}%`;
-      base = base.where((eb) =>
-        eb.or([eb('p.name', 'ilike', term), eb('p.slug', 'ilike', term)]),
-      );
-    }
-    if (filter.categoryId) {
-      base = base.where('p.category_id', '=', filter.categoryId);
-    }
-    if (filter.brandId) {
-      base = base.where('p.brand_id', '=', filter.brandId);
-    }
-    if (filter.purchasable) {
+    base = applySearchFilter(base, query.search, (q, pattern) =>
+      q.where((eb) =>
+        eb.or([
+          eb('p.name', 'ilike', pattern),
+          eb('p.slug', 'ilike', pattern),
+          eb('p.description', 'ilike', pattern),
+        ]),
+      ),
+    );
+
+    base = applyPositiveIntFilter(base, 'p.category_id', query.categoryId);
+    base = applyPositiveIntFilter(base, 'p.brand_id', query.brandId);
+
+    if (query.purchasable) {
       base = base
         .where('p.is_active', '=', true)
         .where((eb) =>
@@ -306,27 +320,38 @@ export class ProductsRepository extends BaseRepository {
         );
     }
 
-    const rows = await base
-      .select([
-        'p.id',
-        'p.name',
-        'p.slug',
-        'p.category_id',
-        'c.name as category_name',
-        'p.brand_id',
-        'b.name as brand_name',
-        'p.is_active',
-        'p.deleted_at',
-        'img.image_url as primary_image_url',
-        sql<number>`(
+    const countRow = await base
+      .select((eb) => eb.fn.count<number>('p.id').distinct().as('total'))
+      .executeTakeFirst();
+    const total = Number(countRow?.total ?? 0);
+
+    let dataQuery = base.select([
+      'p.id',
+      'p.name',
+      'p.slug',
+      'p.category_id',
+      'c.name as category_name',
+      'p.brand_id',
+      'b.name as brand_name',
+      'p.is_active',
+      'p.deleted_at',
+      'img.image_url as primary_image_url',
+      sql<number>`(
           SELECT COUNT(*)::int FROM product_variants pv
           WHERE pv.product_id = p.id AND pv.tenant_id = ${sql.lit(this.tenantId)}
         )`.as('variant_count'),
-      ])
-      .orderBy('p.created_at', 'desc')
-      .limit(pageSize)
-      .offset(offset)
-      .execute();
+    ]);
+
+    if (sort.field === 'selling_price') {
+      dataQuery = dataQuery.orderBy(
+        sql`(SELECT MIN(CAST(pv.selling_price AS numeric)) FROM product_variants pv WHERE pv.product_id = p.id AND pv.tenant_id = ${sql.lit(this.tenantId)})`,
+        sort.order,
+      );
+    } else {
+      dataQuery = dataQuery.orderBy(`p.${sort.field}` as 'p.created_at', sort.order);
+    }
+
+    const rows = await dataQuery.limit(limit).offset(offset).execute();
 
     const productIds = rows.map((r) => r.id);
     const variants =
@@ -339,7 +364,11 @@ export class ProductsRepository extends BaseRepository {
             .where('tenant_id', '=', this.tenantId)
             .execute();
 
-    return { rows, variants, page, pageSize };
+    return {
+      rows,
+      variants,
+      pagination: buildPaginationMeta(page, limit, total),
+    };
   }
 
   async getSlugAndName(productId: number) {
@@ -356,14 +385,14 @@ export class ProductsRepository extends BaseRepository {
 
   // ==================== PRIVATE ====================
 
-  private resolveLifecycleStatus(filter: ProductFilterDto): CatalogLifecycleStatus {
-    if (filter.status) {
-      return parseCatalogLifecycleFilter(filter.status);
+  private resolveLifecycleStatus(query: ProductListQueryDto): CatalogLifecycleStatus {
+    if (query.status) {
+      return parseCatalogLifecycleFilter(query.status);
     }
-    if (filter.isActive === true) {
+    if (query.isActive === true) {
       return 'active';
     }
-    if (filter.isActive === false) {
+    if (query.isActive === false) {
       return 'inactive';
     }
     return 'active';

@@ -17,7 +17,7 @@ import { FeatureGuard } from '@Common/guards/feature.guard';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 import { RequireFeature } from '@Common/decorators/require-feature.decorator';
 import { CreatePromoCodeDto, UpdatePromoCodeDto, PromoCodeResponseDto } from './dto/promo-code.dto';
-import { CatalogListQueryDto } from '@Common/dto/catalog-list-query.dto';
+import { PromoListQueryDto } from './dto/promo-list-query.dto';
 
 @ApiTags('Promotions & Promo Codes')
 @ApiBearerAuth()
@@ -31,8 +31,8 @@ export class PromotionsController {
   @Get()
   @ApiOperation({ summary: 'Get all promo codes for tenant' })
   @ApiResponse({ status: 200, description: 'List of promo codes', type: [PromoCodeResponseDto] })
-  async findAll(@Query() query: CatalogListQueryDto) {
-    return this.promotionsService.findAll(query.status);
+  async findAll(@Query() query: PromoListQueryDto) {
+    return this.promotionsService.findAll(query);
   }
 
   @Get(':id')

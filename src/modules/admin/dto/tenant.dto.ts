@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsBoolean, IsIn } from 'class-validator';
 import { TENANT_LIFECYCLE_STATUSES, TenantLifecycleFilter } from '@Common/utils/tenant-lifecycle';
+import { ListQueryDto } from '@Common/query/list-query.dto';
 
 export class CreateTenantDto {
   @ApiProperty({ example: 'My Store', description: 'Tenant display name' })
@@ -46,7 +47,7 @@ export class UpdateTenantDto {
   is_active?: boolean;
 }
 
-export class TenantListQueryDto {
+export class TenantListQueryDto extends ListQueryDto {
   @ApiPropertyOptional({
     enum: TENANT_LIFECYCLE_STATUSES,
     default: 'active',
@@ -56,6 +57,19 @@ export class TenantListQueryDto {
   @IsIn(TENANT_LIFECYCLE_STATUSES)
   status?: (typeof TENANT_LIFECYCLE_STATUSES)[number];
 }
+
+export const TENANT_SORT_FIELDS = [
+  'name',
+  'created_at',
+  'domain_identifier',
+  'storage_key',
+] as const;
+
+export const TENANT_SEARCH_COLUMNS = [
+  'name',
+  'domain_identifier',
+  'storage_key',
+] as const;
 
 export class TenantResponseDto {
   @ApiProperty()

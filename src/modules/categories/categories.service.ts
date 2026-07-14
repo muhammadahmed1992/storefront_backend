@@ -2,6 +2,8 @@ import { Injectable, Logger, NotFoundException, BadRequestException } from '@nes
 import { CategoriesRepository } from './categories.repository';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import { CategoryListQueryDto } from './dto/category-list-query.dto';
+import { buildPaginatedResponse } from '@Common/query/query-response.util';
 import { parseCatalogLifecycleFilter } from '@Common/utils/catalog-lifecycle';
 import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
@@ -35,9 +37,9 @@ export class CategoriesService {
     return tenantLocalStorage.getStore()?.id;
   }
 
-  async findAll(_tenantId: number, statusInput?: string) {
-    const status = parseCatalogLifecycleFilter(statusInput);
-    return this.repository.findAll(status);
+  async findAll(_tenantId: number, query: CategoryListQueryDto) {
+    const { rows, pagination } = await this.repository.search(query);
+    return buildPaginatedResponse(rows, pagination);
   }
 
   async findTree(tenantId: number, statusInput?: string): Promise<CategoryTree[]> {

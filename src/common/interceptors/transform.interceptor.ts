@@ -14,6 +14,15 @@ export interface PageMeta {
   totalCount: number;
 }
 
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+}
+
 // 2. Define the global API wrapper structure
 export interface ApiResponse<T> {
   statusCode: number;
@@ -21,6 +30,7 @@ export interface ApiResponse<T> {
   data: T;
   meta: {
     page: PageMeta | null;
+    pagination: PaginationMeta | null;
     validationObject: any[] | null;
   };
 }
@@ -38,12 +48,16 @@ export class TransformInterceptor<T> implements NestInterceptor<T, ApiResponse<T
       map((payload) => {
         let cleanData = payload;
         let pageMeta: PageMeta | null = null;
+        let paginationMeta: PaginationMeta | null = null;
         let responseMessage = 'Operation completed successfully.';
 
         // Extract metadata if the controller explicitly forwards a paginated structure
         if (payload && typeof payload === 'object') {
           if ('data' in payload) {
             cleanData = payload.data;
+          }
+          if ('pagination' in payload && payload.pagination) {
+            paginationMeta = payload.pagination as PaginationMeta;
           }
           if ('meta' in payload && payload.meta?.page) {
             pageMeta = payload.meta.page;
@@ -59,6 +73,7 @@ export class TransformInterceptor<T> implements NestInterceptor<T, ApiResponse<T
           data: cleanData !== undefined ? cleanData : {},
           meta: {
             page: pageMeta,
+            pagination: paginationMeta,
             validationObject: null,
           },
         };

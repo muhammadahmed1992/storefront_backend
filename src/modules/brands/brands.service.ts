@@ -2,7 +2,8 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { BrandsRepository } from './brands.repository';
 import { CreateBrandDto } from './dto/create-brand.dto';
 import { UpdateBrandDto } from './dto/update-brand.dto';
-import { parseCatalogLifecycleFilter } from '@Common/utils/catalog-lifecycle';
+import { BrandListQueryDto } from './dto/brand-list-query.dto';
+import { buildPaginatedResponse } from '@Common/query/query-response.util';
 import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
@@ -18,9 +19,9 @@ export class BrandsService {
     return tenantLocalStorage.getStore()?.id;
   }
 
-  async findAll(_tenantId: number, statusInput?: string) {
-    const status = parseCatalogLifecycleFilter(statusInput);
-    return this.repository.findAll(status);
+  async findAll(_tenantId: number, query: BrandListQueryDto) {
+    const { rows, pagination } = await this.repository.search(query);
+    return buildPaginatedResponse(rows, pagination);
   }
 
   async findOne(id: number, _tenantId: number) {

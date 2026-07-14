@@ -18,6 +18,11 @@ import {
 import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
+import { PromoListQueryDto, PROMO_SORT_FIELDS } from './dto/promo-list-query.dto';
+import { normalizePagination, buildPaginationMeta } from '@Common/query/pagination.util';
+import { resolveSort } from '@Common/query/sorting.util';
+import { applySearchFilter } from '@Common/query/search.util';
+import { buildPaginatedResponse } from '@Common/query/query-response.util';
 
 @Injectable()
 export class PromotionsService extends BaseRepository {
@@ -45,19 +50,41 @@ export class PromotionsService extends BaseRepository {
     };
   }
 
-  async findAll(statusInput?: string): Promise<PromoCodeResponseDto[]> {
-    const status = parseCatalogLifecycleFilter(statusInput);
+  async findAll(query: PromoListQueryDto) {
+    const status = parseCatalogLifecycleFilter(query.status);
+    const { page, limit, offset } = normalizePagination(query.page, query.limit);
+    const sort = resolveSort(
+      query.sort,
+      query.order,
+      PROMO_SORT_FIELDS,
+      'created_at',
+      'desc',
+    );
 
-    const rows = await applyCatalogLifecycleFilter(
-      this.db
-        .selectFrom('promo_codes')
-        .selectAll()
-        .where('tenant_id', '=', this.tenantId)
-        .orderBy('created_at', 'desc'),
-      status,
-    ).execute();
+    let base = this.db
+      .selectFrom('promo_codes')
+      .where('tenant_id', '=', this.tenantId);
 
-    return rows.map((row) => this.mapToResponse(row));
+    base = applyCatalogLifecycleFilter(base, status);
+
+    base = applySearchFilter(base, query.search, (q, pattern) =>
+      q.where('code', 'ilike', pattern),
+    );
+
+    const countRow = await base
+      .select((eb) => eb.fn.count<number>('id').as('total'))
+      .executeTakeFirst();
+    const total = Number(countRow?.total ?? 0);
+
+    const rows = await base
+      .selectAll()
+      .orderBy(sort.field as 'created_at', sort.order)
+      .limit(limit)
+      .offset(offset)
+      .execute();
+
+    const data = rows.map((row) => this.mapToResponse(row));
+    return buildPaginatedResponse(data, buildPaginationMeta(page, limit, total));
   }
 
   async findById(id: number): Promise<PromoCodeResponseDto> {

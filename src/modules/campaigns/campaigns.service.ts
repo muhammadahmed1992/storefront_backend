@@ -38,6 +38,12 @@ import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
 import { TenantOwnershipService } from '@Common/services/tenant-ownership.service';
+import { CampaignListQueryDto, CAMPAIGN_SORT_FIELDS } from './dto/campaign-list-query.dto';
+import { normalizePagination, buildPaginationMeta } from '@Common/query/pagination.util';
+import { resolveSort } from '@Common/query/sorting.util';
+import { applySearchFilter } from '@Common/query/search.util';
+import { applyEqFilter } from '@Common/query/filtering.util';
+import { buildPaginatedResponse } from '@Common/query/query-response.util';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
 
@@ -205,23 +211,56 @@ export class CampaignsService extends BaseRepository {
       .execute();
   }
 
-  async findAll(statusInput?: string): Promise<CampaignResponseDto[]> {
-    const status = parseCatalogLifecycleFilter(statusInput);
+  async findAll(query: CampaignListQueryDto) {
+    const status = parseCatalogLifecycleFilter(query.status);
+    const { page, limit, offset } = normalizePagination(query.page, query.limit);
+    const sort = resolveSort(
+      query.sort,
+      query.order,
+      CAMPAIGN_SORT_FIELDS,
+      'created_at',
+      'desc',
+    );
 
-    const rows = await applyCatalogLifecycleFilter(
-      this.db
-        .selectFrom('marketing_campaigns')
-        .selectAll()
-        .where('tenant_id', '=', this.tenantId)
-        .orderBy('created_at', 'desc'),
-      status,
-    ).execute();
+    let base = this.db
+      .selectFrom('marketing_campaigns')
+      .where('tenant_id', '=', this.tenantId);
+
+    base = applyCatalogLifecycleFilter(base, status);
+
+    if (query.targetType) {
+      const targetType = normalizeCampaignTargetType(query.targetType);
+      base = applyEqFilter(base, 'target_type', targetType);
+    }
+
+    base = applySearchFilter(base, query.search, (q, pattern) =>
+      q.where((eb) =>
+        eb.or([
+          eb('title', 'ilike', pattern),
+          eb('description', 'ilike', pattern),
+          eb('code', 'ilike', pattern),
+        ]),
+      ),
+    );
+
+    const countRow = await base
+      .select((eb) => eb.fn.count<number>('id').as('total'))
+      .executeTakeFirst();
+    const total = Number(countRow?.total ?? 0);
+
+    const rows = await base
+      .selectAll()
+      .orderBy(sort.field as 'created_at', sort.order)
+      .limit(limit)
+      .offset(offset)
+      .execute();
 
     const targetMap = await this.loadTargetsForCampaigns(rows.map((row) => row.id));
-
-    return rows.map((row) =>
+    const data = rows.map((row) =>
       this.mapToResponse(row, targetMap.get(row.id) ?? emptyCampaignTargetIds()),
     );
+
+    return buildPaginatedResponse(data, buildPaginationMeta(page, limit, total));
   }
 
   async findById(id: number): Promise<CampaignResponseDto> {

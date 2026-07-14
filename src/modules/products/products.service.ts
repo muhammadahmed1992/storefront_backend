@@ -7,7 +7,8 @@ import {
 import { ProductsRepository, ResolvedVariantAttribute } from './products.repository';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
-import { ProductFilterDto } from './dto/product-filter.dto';
+import { ProductListQueryDto } from './dto/product-list-query.dto';
+import { buildPaginatedResponse } from '@Common/query/query-response.util';
 import { CreateVariantDto } from './dto/create-variant.dto';
 import { VariantAttributeDto } from './dto/variant-attribute.dto';
 import { AttributeValueResolverService } from './services/attribute-value-resolver.service';
@@ -123,12 +124,13 @@ export class ProductsService {
     return mapProductDetail(detail.product, detail.variants, detail.extras);
   }
 
-  async findAll(filter: ProductFilterDto) {
-    const { rows, variants } = await this.repository.search(filter);
-    return rows.map((row) => {
+  async findAll(query: ProductListQueryDto) {
+    const { rows, variants, pagination } = await this.repository.search(query);
+    const data = rows.map((row) => {
       const productVariants = variants.filter((v) => v.product_id === row.id);
       return mapProductListItem(row, productVariants);
     });
+    return buildPaginatedResponse(data, pagination);
   }
 
   async archive(id: number) {

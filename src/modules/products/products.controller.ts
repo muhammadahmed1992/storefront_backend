@@ -21,7 +21,7 @@ import {
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
-import { ProductFilterDto } from './dto/product-filter.dto';
+import { ProductListQueryDto } from './dto/product-list-query.dto';
 import { BulkCreateProductsDto } from './dto/bulk-create-products.dto';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
@@ -35,8 +35,8 @@ export class ProductsController {
 
   @Get()
   @ApiOperation({ summary: 'List products for tenant' })
-  async findAll(@Query() filter: ProductFilterDto, @GetTenant() _tenant: TenantContext) {
-    return this.productsService.findAll(filter);
+  async findAll(@Query() query: ProductListQueryDto, @GetTenant() _tenant: TenantContext) {
+    return this.productsService.findAll(query);
   }
 
   @Post('bulk')

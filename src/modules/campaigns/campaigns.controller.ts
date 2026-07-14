@@ -17,7 +17,7 @@ import { FeatureGuard } from '@Common/guards/feature.guard';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 import { RequireFeature } from '@Common/decorators/require-feature.decorator';
 import { CreateCampaignDto, UpdateCampaignDto, CampaignResponseDto } from './dto/campaign.dto';
-import { CatalogListQueryDto } from '@Common/dto/catalog-list-query.dto';
+import { CampaignListQueryDto } from './dto/campaign-list-query.dto';
 
 @ApiTags('Campaigns & Promotions')
 @ApiBearerAuth()
@@ -31,8 +31,8 @@ export class CampaignsController {
   @Get()
   @ApiOperation({ summary: 'Get all campaigns for tenant' })
   @ApiResponse({ status: 200, description: 'List of campaigns', type: [CampaignResponseDto] })
-  async findAll(@Query() query: CatalogListQueryDto) {
-    return this.campaignsService.findAll(query.status);
+  async findAll(@Query() query: CampaignListQueryDto) {
+    return this.campaignsService.findAll(query);
   }
 
   @Get(':id')

@@ -20,6 +20,7 @@ import {
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import { CategoryListQueryDto } from './dto/category-list-query.dto';
 import { CatalogListQueryDto } from '@Common/dto/catalog-list-query.dto';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
@@ -45,10 +46,10 @@ export class CategoriesController {
     description: 'Categories retrieved successfully',
   })
   async findAll(
-    @Query() query: CatalogListQueryDto,
+    @Query() query: CategoryListQueryDto,
     @GetTenant() tenant: TenantContext,
   ) {
-    return this.service.findAll(tenant.id, query.status);
+    return this.service.findAll(tenant.id, query);
   }
 
   @Get('tree')

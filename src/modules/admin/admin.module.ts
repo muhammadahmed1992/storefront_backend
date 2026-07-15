@@ -9,5 +9,6 @@ import { DataAccessModule } from '@DataAccess/data-access.module';
   imports: [DataAccessModule],
   controllers: [AdminController, AdminNavigationController],
   providers: [AdminService, AdminNavigationService],
+  exports: [AdminNavigationService],
 })
 export class AdminModule {}

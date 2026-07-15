@@ -3,6 +3,7 @@ import {
   Inject,
   NotFoundException,
   Logger,
+  BadRequestException,
 } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
@@ -23,6 +24,7 @@ import { normalizePagination, buildPaginationMeta } from '@Common/query/paginati
 import { resolveSort } from '@Common/query/sorting.util';
 import { applySearchFilter } from '@Common/query/search.util';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
+import { roundMoney } from '../products/utils/pricing.util';
 
 @Injectable()
 export class PromotionsService extends BaseRepository {
@@ -100,6 +102,55 @@ export class PromotionsService extends BaseRepository {
     }
 
     return this.mapToResponse(promoCode);
+  }
+
+  async validateForCheckout(code: string, subtotal: number) {
+    const normalized = String(code || '').trim().toUpperCase();
+    if (!normalized) {
+      throw new BadRequestException('Promo code is required.');
+    }
+
+    const row = await this.db
+      .selectFrom('promo_codes')
+      .selectAll()
+      .where('tenant_id', '=', this.tenantId)
+      .where('code', '=', normalized)
+      .executeTakeFirst();
+
+    if (!row) {
+      throw new BadRequestException('Invalid promo code.');
+    }
+
+    const status = getPromoDisplayStatus(row);
+    if (status !== 'active') {
+      throw new BadRequestException(`Promo code is ${status}.`);
+    }
+
+    const minOrder = Number(row.min_order_amount ?? 0);
+    if (subtotal < minOrder) {
+      throw new BadRequestException(
+        `Minimum order value of ${minOrder.toFixed(2)} required for this promo code.`,
+      );
+    }
+
+    const discountValue = Number(row.discount_value);
+    let discountAmount = 0;
+    if (row.discount_type === 'fixed_amount') {
+      discountAmount = discountValue;
+    } else {
+      discountAmount = subtotal * (discountValue / 100);
+    }
+    discountAmount = roundMoney(Math.min(discountAmount, subtotal));
+    const totalAfterDiscount = roundMoney(Math.max(0, subtotal - discountAmount));
+
+    return {
+      code: row.code,
+      discountType: row.discount_type,
+      discountValue,
+      discountAmount,
+      subtotal: roundMoney(subtotal),
+      totalAfterDiscount,
+    };
   }
 
   async create(dto: CreatePromoCodeDto): Promise<PromoCodeResponseDto> {

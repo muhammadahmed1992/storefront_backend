@@ -13,6 +13,8 @@ import { ProductsModule } from './modules/products/products.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { CampaignsModule } from './modules/campaigns/campaigns.module';
 import { PromotionsModule } from './modules/promotions/promotions.module';
+import { StorefrontModule } from './modules/storefront/storefront.module';
+import { OrdersModule } from './modules/orders/orders.module';
 import { CommonModule } from './common/common.module';
 import { validate } from './config/env.validation';
 
@@ -36,6 +38,8 @@ import { validate } from './config/env.validation';
     UploadsModule,
     CampaignsModule,
     PromotionsModule,
+    StorefrontModule,
+    OrdersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

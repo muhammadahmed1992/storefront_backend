@@ -113,6 +113,25 @@ export function mapProductDetail(product: any, variants: any[], extras: any) {
 export function mapProductListItem(row: any, variants: any[]) {
   const status = getCatalogLifecycleStatus(row.is_active, row.deleted_at ?? null);
   const availability = computeProductAvailability(row, variants);
+  const showMrp = row.show_mrp ?? false;
+
+  const mappedVariants = variants.map((v) => {
+    const price = Number(v.selling_price);
+    const discountPercent = v.discount_percent != null ? Number(v.discount_percent) : null;
+    const finalPrice = computeFinalPrice(price, discountPercent);
+    return {
+      id: v.id,
+      sku: v.sku,
+      price,
+      sellingPrice: price,
+      finalPrice,
+      discountPercent,
+      discountEnabled: discountPercent != null && discountPercent > 0,
+      stockQuantity: v.stock_quantity,
+      isActive: v.is_active !== false,
+      is_active: v.is_active !== false,
+    };
+  });
 
   return {
     id: row.id,
@@ -128,6 +147,8 @@ export function mapProductListItem(row: any, variants: any[]) {
     is_active: row.is_active,
     deleted_at: row.deleted_at ?? null,
     status,
+    showMrp,
+    show_mrp: showMrp,
     activeVariantCount: availability.activeVariantCount,
     hasActiveVariants: availability.hasActiveVariants,
     noActiveVariants: availability.noActiveVariants,
@@ -135,13 +156,6 @@ export function mapProductListItem(row: any, variants: any[]) {
     primaryImageUrl: row.primary_image_url,
     primary_image_url: row.primary_image_url,
     variantCount: Number(row.variant_count ?? 0),
-    variants: variants.map((v) => ({
-      id: v.id,
-      sku: v.sku,
-      price: Number(v.selling_price),
-      stockQuantity: v.stock_quantity,
-      isActive: v.is_active !== false,
-      is_active: v.is_active !== false,
-    })),
+    variants: mappedVariants,
   };
 }

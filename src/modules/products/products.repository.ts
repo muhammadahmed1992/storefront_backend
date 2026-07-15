@@ -335,6 +335,7 @@ export class ProductsRepository extends BaseRepository {
       'b.name as brand_name',
       'p.is_active',
       'p.deleted_at',
+      'p.show_mrp',
       'img.image_url as primary_image_url',
       sql<number>`(
           SELECT COUNT(*)::int FROM product_variants pv
@@ -359,7 +360,7 @@ export class ProductsRepository extends BaseRepository {
         ? []
         : await this.db
             .selectFrom('product_variants')
-            .select(['id', 'product_id', 'sku', 'selling_price', 'stock_quantity', 'is_active'])
+            .select(['id', 'product_id', 'sku', 'selling_price', 'discount_percent', 'stock_quantity', 'is_active'])
             .where('product_id', 'in', productIds)
             .where('tenant_id', '=', this.tenantId)
             .execute();

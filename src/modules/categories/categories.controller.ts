@@ -111,7 +111,6 @@ export class CategoriesController {
   }
 
   @Put(':id')
-  @Patch(':id')
   @TenantAdminAuth()
   @ApiOperation({
     summary: 'Update category',
@@ -131,6 +130,33 @@ export class CategoriesController {
     description: 'Validation failed or circular reference detected',
   })
   async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateCategoryDto,
+    @GetTenant() tenant: TenantContext,
+  ) {
+    return this.service.update(id, dto, tenant.id);
+  }
+
+  @Patch(':id')
+  @TenantAdminAuth()
+  @ApiOperation({
+    summary: 'Update category (PATCH)',
+    description: 'Partially updates an existing category',
+  })
+  @ApiParam({ name: 'id', description: 'Category ID' })
+  @ApiResponse({
+    status: 200,
+    description: 'Category updated successfully',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Category not found',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed or circular reference detected',
+  })
+  async patchUpdate(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateCategoryDto,
     @GetTenant() tenant: TenantContext,

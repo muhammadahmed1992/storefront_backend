@@ -75,13 +75,27 @@ export class AttributesController {
   }
 
   @Put('attributes/types/:id')
-  @Patch('attributes/types/:id')
   @TenantAdminAuth()
   @ApiOperation({ summary: 'Update attribute type' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute type updated successfully' })
   @ApiResponse({ status: 404, description: 'Attribute type not found' })
   async updateAttributeType(
+    @GetTenant() tenant: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const dto = mapUpdateAttributeTypeBody(body);
+    return await this.attributesService.updateAttributeType(tenant.id, id, dto);
+  }
+
+  @Patch('attributes/types/:id')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Update attribute type (PATCH)' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiResponse({ status: 200, description: 'Attribute type updated successfully' })
+  @ApiResponse({ status: 404, description: 'Attribute type not found' })
+  async patchUpdateAttributeType(
     @GetTenant() tenant: TenantContext,
     @Param('id', ParseIntPipe) id: number,
     @Body() body: Record<string, unknown>,
@@ -212,12 +226,25 @@ export class AttributesController {
   }
 
   @Put('attributeTypes/:id')
-  @Patch('attributeTypes/:id')
   @TenantAdminAuth()
   @ApiOperation({ summary: 'Update attribute type (frontend route)' })
   @ApiParam({ name: 'id', type: Number })
   @ApiResponse({ status: 200, description: 'Attribute type updated' })
   async updateAttributeTypeFrontend(
+    @GetTenant() tenant: TenantContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const dto = mapUpdateAttributeTypeBody(body);
+    return await this.attributesService.updateAttributeType(tenant.id, id, dto);
+  }
+
+  @Patch('attributeTypes/:id')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Update attribute type (frontend route, PATCH)' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiResponse({ status: 200, description: 'Attribute type updated' })
+  async patchUpdateAttributeTypeFrontend(
     @GetTenant() tenant: TenantContext,
     @Param('id', ParseIntPipe) id: number,
     @Body() body: Record<string, unknown>,
@@ -250,7 +277,6 @@ export class AttributesController {
   }
 
   @Put('attribute-values/by-attribute/:attributeTypeId')
-  @Patch('attribute-values/by-attribute/:attributeTypeId')
   @TenantAdminAuth()
   @ApiOperation({ summary: 'Replace all values for an attribute type (frontend route)' })
   @ApiParam({ name: 'attributeTypeId', type: Number })
@@ -280,6 +306,19 @@ export class AttributesController {
     }
 
     return created;
+  }
+
+  @Patch('attribute-values/by-attribute/:attributeTypeId')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Replace all values for an attribute type (frontend route, PATCH)' })
+  @ApiParam({ name: 'attributeTypeId', type: Number })
+  @ApiResponse({ status: 200, description: 'Values updated successfully' })
+  async patchSaveValuesByAttribute(
+    @GetTenant() tenant: TenantContext,
+    @Param('attributeTypeId', ParseIntPipe) attributeTypeId: number,
+    @Body() body: { values: Array<{ value: string; displayName?: string; displayOrder?: number }> },
+  ) {
+    return this.saveValuesByAttribute(tenant, attributeTypeId, body);
   }
 
   @Post('attribute-values')

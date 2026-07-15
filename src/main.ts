@@ -43,6 +43,7 @@ async function bootstrap() {
         'Authorization',
         'X-Tenant-ID',
         'x-tenant-domain',
+        'Idempotency-Key',
       ],
     });
 

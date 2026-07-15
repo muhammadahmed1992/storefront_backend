@@ -91,7 +91,6 @@ export class BrandsController {
   }
 
   @Put(':id')
-  @Patch(':id')
   @TenantAdminAuth()
   @ApiOperation({ summary: 'Update brand' })
   @ApiConsumes('application/json', 'multipart/form-data')
@@ -105,6 +104,29 @@ export class BrandsController {
   @ApiResponse({ status: 200, description: 'Brand updated successfully' })
   @ApiResponse({ status: 404, description: 'Brand not found' })
   async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: Request,
+    @Body() body: Record<string, unknown>,
+    @GetTenant() tenant: TenantContext,
+  ) {
+    const dto = await this.resolveBrandUpdateDto(req, body);
+    return this.service.update(id, dto, tenant.id);
+  }
+
+  @Patch(':id')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Update brand (PATCH)' })
+  @ApiConsumes('application/json', 'multipart/form-data')
+  @UseInterceptors(
+    AnyFilesInterceptor({
+      storage: memoryStorage(),
+      limits: { fileSize: 10 * 1024 * 1024 },
+    }),
+  )
+  @ApiParam({ name: 'id', description: 'Brand ID' })
+  @ApiResponse({ status: 200, description: 'Brand updated successfully' })
+  @ApiResponse({ status: 404, description: 'Brand not found' })
+  async patchUpdate(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: Request,
     @Body() body: Record<string, unknown>,

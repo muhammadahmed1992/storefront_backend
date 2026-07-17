@@ -2,6 +2,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
+import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 import { AdminNavigationService } from '../admin/admin-navigation.service';
 import { CampaignsService } from '../campaigns/campaigns.service';
 import { CampaignListQueryDto } from '../campaigns/dto/campaign-list-query.dto';
@@ -19,6 +20,15 @@ export class StorefrontController {
   @ApiOperation({ summary: 'Public storefront navigation menu for tenant' })
   async getNavigation(@GetTenant() tenant: TenantContext) {
     return this.navigationService.getNavigation(tenant.id);
+  }
+
+  @Get('features')
+  @ApiOperation({ summary: 'Enabled platform features for the current tenant storefront' })
+  async getFeatures(@GetTenant() _tenant: TenantContext) {
+    const store = tenantLocalStorage.getStore();
+    return {
+      enabledFeatures: store?.enabledFeatureSlugs ?? [],
+    };
   }
 
   @Get('campaigns')

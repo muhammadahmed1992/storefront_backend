@@ -19,6 +19,7 @@ import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
+import { isDiscountsEnabledForTenant } from '@Common/utils/tenant-features.util';
 import { getCatalogLifecycleStatus } from '@Common/utils/catalog-lifecycle';
 import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertRestorable } from '@Common/utils/lifecycle-guards.util';
@@ -42,6 +43,10 @@ export class ProductsService {
     const store = tenantLocalStorage.getStore();
     if (!store) throw new Error('Tenant context required');
     return store.id;
+  }
+
+  private get discountsEnabled(): boolean {
+    return isDiscountsEnabledForTenant();
   }
 
   async create(dto: CreateProductDto) {
@@ -121,14 +126,18 @@ export class ProductsService {
     if (!detail) {
       throw new NotFoundException(`Product ${id} not found`);
     }
-    return mapProductDetail(detail.product, detail.variants, detail.extras);
+    return mapProductDetail(detail.product, detail.variants, detail.extras, {
+      discountsEnabled: this.discountsEnabled,
+    });
   }
 
   async findAll(query: ProductListQueryDto) {
     const { rows, variants, pagination } = await this.repository.search(query);
     const data = rows.map((row) => {
       const productVariants = variants.filter((v) => v.product_id === row.id);
-      return mapProductListItem(row, productVariants);
+      return mapProductListItem(row, productVariants, {
+        discountsEnabled: this.discountsEnabled,
+      });
     });
     return buildPaginatedResponse(data, pagination);
   }

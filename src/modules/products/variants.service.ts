@@ -5,6 +5,7 @@ import { CreateVariantDto } from './dto/create-variant.dto';
 import { UpdateVariantDto } from './dto/update-variant.dto';
 import { ProductsService } from './products.service';
 import { mapVariantRow } from './products.mapper';
+import { isDiscountsEnabledForTenant } from '@Common/utils/tenant-features.util';
 @Injectable()
 export class VariantsService {
   constructor(
@@ -20,6 +21,7 @@ export class VariantsService {
 
     const flags = {
       showMrp: product.product.show_mrp ?? false,
+      discountsEnabled: isDiscountsEnabledForTenant(),
     };
 
     return product.variants.map((v) =>

@@ -16,6 +16,7 @@ import { ProductImageDto } from './dto/product-image.dto';
 import { ProductIngredientDto } from './dto/product-ingredient.dto';
 import { generateSlug } from './utils/slug.util';
 import { buildVariantSku } from './utils/variant-sku.builder';
+import { variantFinalPriceSql } from './utils/pricing.util';
 import { applyNotDeleted } from '@Common/utils/soft-delete';
 import {
   applyCatalogLifecycleFilter,
@@ -315,10 +316,13 @@ export class ProductsRepository extends BaseRepository {
               .select('pv_p.id')
               .whereRef('pv_p.product_id', '=', 'p.id')
               .where('pv_p.tenant_id', '=', this.tenantId)
-              .where('pv_p.is_active', '=', true),
+              .where('pv_p.is_active', '=', true)
+              .where('pv_p.stock_quantity', '>', 0),
           ),
         );
     }
+
+    base = this.applyEffectivePriceFilter(base, query.minPrice, query.maxPrice);
 
     const countRow = await base
       .select((eb) => eb.fn.count<number>('p.id').distinct().as('total'))
@@ -385,6 +389,44 @@ export class ProductsRepository extends BaseRepository {
   }
 
   // ==================== PRIVATE ====================
+
+  private minEffectivePriceExpr() {
+    const priceColumn = this.hasFeature('discounts')
+      ? variantFinalPriceSql('pv_fp')
+      : sql<number>`CAST(${sql.ref('pv_fp.selling_price')} AS numeric)`;
+
+    return sql<number>`(
+      SELECT MIN(${priceColumn})
+      FROM product_variants pv_fp
+      WHERE pv_fp.product_id = p.id
+        AND pv_fp.tenant_id = ${sql.lit(this.tenantId)}
+        AND pv_fp.is_active = true
+    )`;
+  }
+
+  private discountPercentForWrite(discountPercent?: number | null): string | null {
+    if (!this.hasFeature('discounts')) {
+      return null;
+    }
+    return discountPercent != null ? String(discountPercent) : null;
+  }
+
+  private applyEffectivePriceFilter<T extends { where: (...args: any[]) => any }>(
+    query: T,
+    minPrice?: number,
+    maxPrice?: number,
+  ): T {
+    let next = query;
+    const priceExpr = this.minEffectivePriceExpr();
+
+    if (minPrice != null) {
+      next = next.where(priceExpr, '>=', minPrice) as T;
+    }
+    if (maxPrice != null) {
+      next = next.where(priceExpr, '<=', maxPrice) as T;
+    }
+    return next;
+  }
 
   private resolveLifecycleStatus(query: ProductListQueryDto): CatalogLifecycleStatus {
     if (query.status) {
@@ -473,7 +515,7 @@ export class ProductsRepository extends BaseRepository {
         sku,
         selling_price: String(variant.price),
         trade_price: variant.tradePrice != null ? String(variant.tradePrice) : null,
-        discount_percent: variant.discountPercent != null ? String(variant.discountPercent) : null,
+        discount_percent: this.discountPercentForWrite(variant.discountPercent),
         stock_quantity: variant.stockQuantity ?? 0,
         is_active: variant.isActive ?? true,
       })
@@ -528,7 +570,7 @@ export class ProductsRepository extends BaseRepository {
             selling_price: String(v.price),
             trade_price: v.tradePrice != null ? String(v.tradePrice) : null,
             discount_percent: v.discountPercent !== undefined
-              ? (v.discountPercent != null ? String(v.discountPercent) : null)
+              ? this.discountPercentForWrite(v.discountPercent)
               : undefined,
             stock_quantity: v.stockQuantity,
             is_active: v.isActive,

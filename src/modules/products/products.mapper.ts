@@ -3,17 +3,26 @@ import { buildVariantDisplayName } from './utils/variant-display-name.helper';
 import { getCatalogLifecycleStatus } from '@Common/utils/catalog-lifecycle';
 import { computeProductAvailability } from '@Common/utils/product-availability';
 
+export interface ProductDisplayFlags {
+  showMrp: boolean;
+  /** When false, variant discount fields are omitted from API responses. */
+  discountsEnabled?: boolean;
+}
+
 export function mapVariantRow(
   row: any,
-  productFlags: { showMrp: boolean },
+  productFlags: ProductDisplayFlags,
   productName: string,
 ) {
   const price = Number(row.selling_price ?? row.price ?? 0);
   const tradePrice = row.trade_price != null ? Number(row.trade_price) : null;
 
-  // Variant-level discount - SINGLE SOURCE OF TRUTH
-  const variantDiscountPercent = row.discount_percent != null ? Number(row.discount_percent) : null;
-  const hasDiscount = variantDiscountPercent != null && variantDiscountPercent > 0;
+  const discountsEnabled = productFlags.discountsEnabled !== false;
+  const rawDiscountPercent =
+    row.discount_percent != null ? Number(row.discount_percent) : null;
+  const variantDiscountPercent = discountsEnabled ? rawDiscountPercent : null;
+  const hasDiscount =
+    variantDiscountPercent != null && variantDiscountPercent > 0;
 
   const attrs = (row.attributes ?? []).map((a: any) => ({
     attributeTypeId: a.attribute_type_id,
@@ -43,7 +52,7 @@ export function mapVariantRow(
     discount_enabled: hasDiscount,
     discountPercent: variantDiscountPercent,
     discount_percent: variantDiscountPercent,
-    finalPrice: computeFinalPrice(price, variantDiscountPercent),
+    finalPrice: computeFinalPrice(price, variantDiscountPercent, { discountsEnabled }),
     displayName: buildVariantDisplayName(productName, attrs),
     attributes: attrs,
     attrs,
@@ -52,9 +61,15 @@ export function mapVariantRow(
   };
 }
 
-export function mapProductDetail(product: any, variants: any[], extras: any) {
-  const flags = {
+export function mapProductDetail(
+  product: any,
+  variants: any[],
+  extras: any,
+  options?: { discountsEnabled?: boolean },
+) {
+  const flags: ProductDisplayFlags = {
     showMrp: product.show_mrp ?? false,
+    discountsEnabled: options?.discountsEnabled,
   };
 
   const mappedVariants = variants.map((v) =>
@@ -110,15 +125,22 @@ export function mapProductDetail(product: any, variants: any[], extras: any) {
   };
 }
 
-export function mapProductListItem(row: any, variants: any[]) {
+export function mapProductListItem(
+  row: any,
+  variants: any[],
+  options?: { discountsEnabled?: boolean },
+) {
   const status = getCatalogLifecycleStatus(row.is_active, row.deleted_at ?? null);
   const availability = computeProductAvailability(row, variants);
   const showMrp = row.show_mrp ?? false;
+  const discountsEnabled = options?.discountsEnabled !== false;
 
   const mappedVariants = variants.map((v) => {
     const price = Number(v.selling_price);
-    const discountPercent = v.discount_percent != null ? Number(v.discount_percent) : null;
-    const finalPrice = computeFinalPrice(price, discountPercent);
+    const rawDiscountPercent =
+      v.discount_percent != null ? Number(v.discount_percent) : null;
+    const discountPercent = discountsEnabled ? rawDiscountPercent : null;
+    const finalPrice = computeFinalPrice(price, discountPercent, { discountsEnabled });
     return {
       id: v.id,
       sku: v.sku,

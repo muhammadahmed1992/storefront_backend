@@ -47,7 +47,7 @@ export class ProductListQueryDto extends ListQueryDto {
 
   @ApiPropertyOptional({
     description:
-      'When true, only returns products that are purchasable (is_active and at least one active variant)',
+      'When true, only returns purchasable products (active, at least one active in-stock variant)',
   })
   @IsOptional()
   @Type(() => Boolean)

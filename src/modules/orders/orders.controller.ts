@@ -11,7 +11,9 @@ import {
 import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto, UpdateOrderStatusDto, PreviewCheckoutDto } from './dto/create-order.dto';
-import { ListQueryDto } from '@Common/query/list-query.dto';
+import { OrderListQueryDto } from './dto/order-list-query.dto';
+import { ParsedQueryParam } from '@Common/decorators/parsed-query.decorator';
+import { ParsedQuery } from '@Common/query/parsed-query.types';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 
 @ApiTags('Orders')
@@ -35,8 +37,11 @@ export class OrdersController {
   @Get()
   @TenantAdminAuth()
   @ApiOperation({ summary: 'List tenant orders (admin)' })
-  async findAll(@Query() query: ListQueryDto) {
-    return this.ordersService.findAll(query);
+  async findAll(
+    @Query() query: OrderListQueryDto,
+    @ParsedQueryParam() parsedQuery: ParsedQuery,
+  ) {
+    return this.ordersService.findAll(query, parsedQuery);
   }
 
   @Get(':id')

@@ -19,6 +19,8 @@ import { RequireFeature } from '@Common/decorators/require-feature.decorator';
 import { CreatePromoCodeDto, UpdatePromoCodeDto, PromoCodeResponseDto } from './dto/promo-code.dto';
 import { PromoListQueryDto } from './dto/promo-list-query.dto';
 import { ValidatePromoDto, ValidatePromoResponseDto } from './dto/validate-promo.dto';
+import { ParsedQueryParam } from '@Common/decorators/parsed-query.decorator';
+import { ParsedQuery } from '@Common/query/parsed-query.types';
 
 @ApiTags('Promotions & Promo Codes')
 @ApiHeader({ name: 'X-Tenant-Domain', description: 'Tenant domain', required: true })
@@ -40,8 +42,11 @@ export class PromotionsController {
   @RequireFeature('promotions')
   @ApiOperation({ summary: 'Get all promo codes for tenant' })
   @ApiResponse({ status: 200, description: 'List of promo codes', type: [PromoCodeResponseDto] })
-  async findAll(@Query() query: PromoListQueryDto) {
-    return this.promotionsService.findAll(query);
+  async findAll(
+    @Query() query: PromoListQueryDto,
+    @ParsedQueryParam() parsedQuery: ParsedQuery,
+  ) {
+    return this.promotionsService.findAll(query, parsedQuery);
   }
 
   @Get(':id')

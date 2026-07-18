@@ -17,6 +17,7 @@ export class BrandListQueryDto extends ListQueryDto {
   status?: CatalogLifecycleStatus;
 }
 
-export const BRAND_SORT_FIELDS = ['name', 'created_at', 'slug'] as const;
-
-export const BRAND_SEARCH_COLUMNS = ['name', 'slug', 'description'] as const;
+export {
+  BRAND_SORT_FIELDS,
+  BRAND_SEARCH_COLUMNS,
+} from '../constants/brand-query.config';

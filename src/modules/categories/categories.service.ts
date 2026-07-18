@@ -3,8 +3,10 @@ import { CategoriesRepository } from './categories.repository';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 import { CategoryListQueryDto } from './dto/category-list-query.dto';
+import { ParsedQuery } from '@Common/query/parsed-query.types';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
 import { parseCatalogLifecycleFilter } from '@Common/utils/catalog-lifecycle';
+import { resolveCategoryListQuery } from './query/category-list-query.resolver';
 import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
@@ -37,8 +39,9 @@ export class CategoriesService {
     return tenantLocalStorage.getStore()?.id;
   }
 
-  async findAll(_tenantId: number, query: CategoryListQueryDto) {
-    const { rows, pagination } = await this.repository.search(query);
+  async findAll(_tenantId: number, query: CategoryListQueryDto, pipeParsed?: ParsedQuery) {
+    const context = resolveCategoryListQuery(query, pipeParsed);
+    const { rows, pagination } = await this.repository.search(context);
     return buildPaginatedResponse(rows, pagination);
   }
 

@@ -23,11 +23,7 @@ export class CampaignListQueryDto extends ListQueryDto {
   targetType?: CampaignTargetType;
 }
 
-export const CAMPAIGN_SORT_FIELDS = [
-  'title',
-  'created_at',
-  'valid_from',
-  'valid_until',
-] as const;
-
-export const CAMPAIGN_SEARCH_COLUMNS = ['title', 'description', 'code'] as const;
+export {
+  CAMPAIGN_SORT_FIELDS,
+  CAMPAIGN_SEARCH_COLUMNS,
+} from '../constants/campaign-query.config';

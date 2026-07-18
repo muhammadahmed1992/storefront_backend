@@ -17,12 +17,7 @@ export class CategoryListQueryDto extends ListQueryDto {
   status?: CatalogLifecycleStatus;
 }
 
-export const CATEGORY_SORT_FIELDS = [
-  'name',
-  'created_at',
-  'updated_at',
-  'display_order',
-  'slug',
-] as const;
-
-export const CATEGORY_SEARCH_COLUMNS = ['name', 'slug', 'description'] as const;
+export {
+  CATEGORY_SORT_FIELDS,
+  CATEGORY_SEARCH_COLUMNS,
+} from '../constants/category-query.config';

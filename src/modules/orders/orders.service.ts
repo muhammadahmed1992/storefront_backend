@@ -16,9 +16,11 @@ import { ROLE_CUSTOMER } from '@Common/constants/roles.constants';
 import { computeFinalPrice, roundMoney } from '../products/utils/pricing.util';
 import { PromotionsService } from '../promotions/promotions.service';
 import { CampaignsService } from '../campaigns/campaigns.service';
-import { normalizePagination, buildPaginationMeta } from '@Common/query/pagination.util';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
-import { ListQueryDto } from '@Common/query/list-query.dto';
+import { OrderListQueryDto } from './dto/order-list-query.dto';
+import { ParsedQuery } from '@Common/query/parsed-query.types';
+import { resolveOrderListQuery } from './query/order-list-query.resolver';
+import { OrdersRepository } from './orders.repository';
 import {
   assertValidOrderTransition,
   ORDER_STATUS_IDS,
@@ -71,6 +73,7 @@ export class OrdersService extends BaseRepository {
     private readonly rolesLookup: RolesLookupService,
     private readonly promotionsService: PromotionsService,
     private readonly campaignsService: CampaignsService,
+    private readonly repository: OrdersRepository,
   ) {
     super(db);
   }
@@ -210,41 +213,11 @@ export class OrdersService extends BaseRepository {
     return this.findById(order.id);
   }
 
-  async findAll(query: ListQueryDto) {
-    const { page, limit, offset } = normalizePagination(query.page, query.limit);
-
-    let base = this.db
-      .selectFrom('orders as o')
-      .innerJoin('users as u', 'u.id', 'o.user_id')
-      .leftJoin('order_status as os', 'os.id', 'o.status_id')
-      .where('o.tenant_id', '=', this.tenantId);
-
-    const countRow = await base
-      .select((eb) => eb.fn.count<number>('o.id').as('total'))
-      .executeTakeFirst();
-    const total = Number(countRow?.total ?? 0);
-
-    const rows = await base
-      .select([
-        'o.id',
-        'o.order_number',
-        'o.total_amount',
-        'o.status_id',
-        'o.notes',
-        'o.created_at',
-        'o.updated_at',
-        'u.first_name',
-        'u.phone',
-        'u.email',
-        'os.status as status_label',
-      ])
-      .orderBy('o.created_at', 'desc')
-      .limit(limit)
-      .offset(offset)
-      .execute();
-
+  async findAll(query: OrderListQueryDto, _pipeParsed?: ParsedQuery) {
+    const context = resolveOrderListQuery(query);
+    const { rows, pagination } = await this.repository.search(context);
     const data = rows.map((row) => this.mapOrderRow(row));
-    return buildPaginatedResponse(data, buildPaginationMeta(page, limit, total));
+    return buildPaginatedResponse(data, pagination);
   }
 
   async findById(id: number) {

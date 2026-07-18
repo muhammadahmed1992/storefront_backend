@@ -22,6 +22,8 @@ import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 import { CategoryListQueryDto } from './dto/category-list-query.dto';
 import { CatalogListQueryDto } from '@Common/dto/catalog-list-query.dto';
+import { ParsedQueryParam } from '@Common/decorators/parsed-query.decorator';
+import { ParsedQuery } from '@Common/query/parsed-query.types';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
@@ -47,9 +49,10 @@ export class CategoriesController {
   })
   async findAll(
     @Query() query: CategoryListQueryDto,
+    @ParsedQueryParam() parsedQuery: ParsedQuery,
     @GetTenant() tenant: TenantContext,
   ) {
-    return this.service.findAll(tenant.id, query);
+    return this.service.findAll(tenant.id, query, parsedQuery);
   }
 
   @Get('tree')

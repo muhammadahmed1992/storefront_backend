@@ -3,7 +3,9 @@ import { BrandsRepository } from './brands.repository';
 import { CreateBrandDto } from './dto/create-brand.dto';
 import { UpdateBrandDto } from './dto/update-brand.dto';
 import { BrandListQueryDto } from './dto/brand-list-query.dto';
+import { ParsedQuery } from '@Common/query/parsed-query.types';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
+import { resolveBrandListQuery } from './query/brand-list-query.resolver';
 import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
@@ -19,8 +21,9 @@ export class BrandsService {
     return tenantLocalStorage.getStore()?.id;
   }
 
-  async findAll(_tenantId: number, query: BrandListQueryDto) {
-    const { rows, pagination } = await this.repository.search(query);
+  async findAll(_tenantId: number, query: BrandListQueryDto, pipeParsed?: ParsedQuery) {
+    const context = resolveBrandListQuery(query, pipeParsed);
+    const { rows, pagination } = await this.repository.search(context);
     return buildPaginatedResponse(rows, pagination);
   }
 

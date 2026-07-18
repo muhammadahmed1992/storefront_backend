@@ -16,11 +16,7 @@ export class PromoListQueryDto extends ListQueryDto {
   status?: CatalogLifecycleStatus;
 }
 
-export const PROMO_SORT_FIELDS = [
-  'code',
-  'created_at',
-  'valid_from',
-  'valid_until',
-] as const;
-
-export const PROMO_SEARCH_COLUMNS = ['code'] as const;
+export {
+  PROMO_SORT_FIELDS,
+  PROMO_SEARCH_COLUMNS,
+} from '../constants/promo-query.config';

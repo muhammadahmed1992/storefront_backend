@@ -29,21 +29,16 @@ import {
   toEntityTargetType,
 } from './campaign-target.constants';
 import { applyNotDeleted } from '@Common/utils/soft-delete';
-import {
-  applyCatalogLifecycleFilter,
-  getCampaignDisplayStatus,
-  parseCatalogLifecycleFilter,
-} from '@Common/utils/marketing-lifecycle';
+import { getCampaignDisplayStatus } from '@Common/utils/marketing-lifecycle';
 import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
 import { TenantOwnershipService } from '@Common/services/tenant-ownership.service';
-import { CampaignListQueryDto, CAMPAIGN_SORT_FIELDS } from './dto/campaign-list-query.dto';
-import { normalizePagination, buildPaginationMeta } from '@Common/query/pagination.util';
-import { resolveSort } from '@Common/query/sorting.util';
-import { applySearchFilter } from '@Common/query/search.util';
-import { applyEqFilter } from '@Common/query/filtering.util';
+import { CampaignListQueryDto } from './dto/campaign-list-query.dto';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
+import { ParsedQuery } from '@Common/query/parsed-query.types';
+import { resolveCampaignListQuery } from './query/campaign-list-query.resolver';
+import { CampaignsRepository } from './campaigns.repository';
 import { computeDiscountAmount, assertPositiveDiscount } from '@Common/utils/discount.util';
 import { roundMoney } from '../products/utils/pricing.util';
 
@@ -71,6 +66,7 @@ export class CampaignsService extends BaseRepository {
   constructor(
     @Inject(DATABASE_CONNECTION) db: Kysely<DB>,
     private readonly ownership: TenantOwnershipService,
+    private readonly repository: CampaignsRepository,
   ) {
     super(db);
   }
@@ -228,101 +224,25 @@ export class CampaignsService extends BaseRepository {
       .execute();
   }
 
-  async findAll(query: CampaignListQueryDto) {
-    const status = parseCatalogLifecycleFilter(query.status);
-    const { page, limit, offset } = normalizePagination(query.page, query.limit);
-    const sort = resolveSort(
-      query.sort,
-      query.order,
-      CAMPAIGN_SORT_FIELDS,
-      'created_at',
-      'desc',
-    );
-
-    let base = this.db
-      .selectFrom('marketing_campaigns')
-      .where('tenant_id', '=', this.tenantId);
-
-    base = applyCatalogLifecycleFilter(base, status);
-
-    if (query.targetType) {
-      const targetType = normalizeCampaignTargetType(query.targetType);
-      base = applyEqFilter(base, 'target_type', targetType);
-    }
-
-    base = applySearchFilter(base, query.search, (q, pattern) =>
-      q.where((eb) =>
-        eb.or([
-          eb('title', 'ilike', pattern),
-          eb('description', 'ilike', pattern),
-          eb('code', 'ilike', pattern),
-        ]),
-      ),
-    );
-
-    const countRow = await base
-      .select((eb) => eb.fn.count<number>('id').as('total'))
-      .executeTakeFirst();
-    const total = Number(countRow?.total ?? 0);
-
-    const rows = await base
-      .selectAll()
-      .orderBy(sort.field as 'created_at', sort.order)
-      .limit(limit)
-      .offset(offset)
-      .execute();
+  async findAll(query: CampaignListQueryDto, pipeParsed?: ParsedQuery) {
+    const context = resolveCampaignListQuery(query, 'admin', pipeParsed);
+    const { rows, pagination } = await this.repository.search(context);
 
     const targetMap = await this.loadTargetsForCampaigns(rows.map((row) => row.id));
     const data = rows.map((row) =>
       this.mapToResponse(row, targetMap.get(row.id) ?? emptyCampaignTargetIds()),
     );
 
-    return buildPaginatedResponse(data, buildPaginationMeta(page, limit, total));
+    return buildPaginatedResponse(data, pagination);
   }
 
   /** Public storefront — only currently active campaigns (not draft/archived/expired). */
-  async findActiveForStorefront(query: CampaignListQueryDto) {
-    const { page, limit, offset } = normalizePagination(query.page, query.limit);
-    const sort = resolveSort(
-      query.sort,
-      query.order,
-      CAMPAIGN_SORT_FIELDS,
-      'valid_from',
-      'desc',
-    );
-
-    let base = this.db
-      .selectFrom('marketing_campaigns')
-      .where('tenant_id', '=', this.tenantId)
-      .where('deleted_at', 'is', null)
-      .where('is_active', '=', true);
-
-    const now = new Date();
-    base = base
-      .where((eb) => eb.or([eb('valid_from', 'is', null), eb('valid_from', '<=', now)]))
-      .where((eb) => eb.or([eb('valid_until', 'is', null), eb('valid_until', '>=', now)]));
-
-    base = applySearchFilter(base, query.search, (q, pattern) =>
-      q.where((eb) =>
-        eb.or([
-          eb('title', 'ilike', pattern),
-          eb('description', 'ilike', pattern),
-          eb('code', 'ilike', pattern),
-        ]),
-      ),
-    );
-
-    const countRow = await base
-      .select((eb) => eb.fn.count<number>('id').as('total'))
-      .executeTakeFirst();
-    const total = Number(countRow?.total ?? 0);
-
-    const rows = await base
-      .selectAll()
-      .orderBy(sort.field as 'created_at', sort.order)
-      .limit(limit)
-      .offset(offset)
-      .execute();
+  async findActiveForStorefront(
+    query: CampaignListQueryDto,
+    pipeParsed?: ParsedQuery,
+  ) {
+    const context = resolveCampaignListQuery(query, 'storefront', pipeParsed);
+    const { rows, pagination } = await this.repository.searchStorefront(context);
 
     const activeRows = rows.filter((row) => getCampaignDisplayStatus(row) === 'active');
     const targetMap = await this.loadTargetsForCampaigns(activeRows.map((row) => row.id));
@@ -330,7 +250,7 @@ export class CampaignsService extends BaseRepository {
       this.mapToResponse(row, targetMap.get(row.id) ?? emptyCampaignTargetIds()),
     );
 
-    return buildPaginatedResponse(data, buildPaginationMeta(page, limit, total));
+    return buildPaginatedResponse(data, pagination);
   }
 
   async findById(id: number): Promise<CampaignResponseDto> {

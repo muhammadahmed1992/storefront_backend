@@ -8,13 +8,14 @@ import { UpdateCategoryDto } from './dto/update-category.dto';
 import {
   applyCatalogLifecycleFilter,
   CatalogLifecycleStatus,
-  parseCatalogLifecycleFilter,
   toCatalogResponse,
 } from '@Common/utils/catalog-lifecycle';
-import { CategoryListQueryDto, CATEGORY_SORT_FIELDS } from './dto/category-list-query.dto';
-import { normalizePagination, buildPaginationMeta } from '@Common/query/pagination.util';
-import { resolveSort } from '@Common/query/sorting.util';
-import { applySearchFilter } from '@Common/query/search.util';
+import { buildPaginationMeta } from '@Common/query/pagination.util';
+import { CategoryListQueryContext } from './query/category-list-query.resolver';
+import {
+  applyCategoryListFilters,
+  applyCategoryListOrderBy,
+} from './query/category-query.translator';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
 
@@ -24,52 +25,30 @@ export class CategoriesRepository extends BaseRepository {
     super(db);
   }
 
-  async search(query: CategoryListQueryDto) {
-    const status = parseCatalogLifecycleFilter(query.status);
-    const { page, limit, offset } = normalizePagination(query.page, query.limit);
-    const sort = resolveSort(
-      query.sort,
-      query.order,
-      CATEGORY_SORT_FIELDS,
-      'display_order',
-      'asc',
+  async search(context: CategoryListQueryContext) {
+    const { parsedQuery } = context;
+
+    const filtered = applyCategoryListFilters(
+      this.db
+        .selectFrom('categories')
+        .where('tenant_id', '=', this.tenantId),
+      context,
     );
 
-    let base = this.db
-      .selectFrom('categories')
-      .where('tenant_id', '=', this.tenantId);
-
-    base = applyCatalogLifecycleFilter(base, status);
-
-    base = applySearchFilter(base, query.search, (q, pattern) =>
-      q.where((eb) =>
-        eb.or([
-          eb('name', 'ilike', pattern),
-          eb('slug', 'ilike', pattern),
-          eb('description', 'ilike', pattern),
-        ]),
-      ),
-    );
-
-    const countRow = await base
+    const countRow = await filtered
       .select((eb) => eb.fn.count<number>('id').as('total'))
       .executeTakeFirst();
     const total = Number(countRow?.total ?? 0);
 
-    let dataQuery = base.selectAll();
-    if (sort.field === 'display_order') {
-      dataQuery = dataQuery
-        .orderBy('display_order', sort.order)
-        .orderBy('name', 'asc');
-    } else {
-      dataQuery = dataQuery.orderBy(sort.field as 'name', sort.order);
-    }
-
-    const rows = await dataQuery.limit(limit).offset(offset).execute();
+    const rows = await applyCategoryListOrderBy(filtered, context)
+      .selectAll()
+      .limit(parsedQuery.pageSize)
+      .offset(context.offset)
+      .execute();
 
     return {
       rows: rows.map((row) => toCatalogResponse(row)),
-      pagination: buildPaginationMeta(page, limit, total),
+      pagination: buildPaginationMeta(parsedQuery.page, parsedQuery.pageSize, total),
     };
   }
 

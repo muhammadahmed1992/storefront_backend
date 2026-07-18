@@ -8,13 +8,14 @@ import { UpdateBrandDto } from './dto/update-brand.dto';
 import {
   applyCatalogLifecycleFilter,
   CatalogLifecycleStatus,
-  parseCatalogLifecycleFilter,
   toCatalogResponse,
 } from '@Common/utils/catalog-lifecycle';
-import { BrandListQueryDto, BRAND_SORT_FIELDS } from './dto/brand-list-query.dto';
-import { normalizePagination, buildPaginationMeta } from '@Common/query/pagination.util';
-import { resolveSort } from '@Common/query/sorting.util';
-import { applySearchFilter } from '@Common/query/search.util';
+import { buildPaginationMeta } from '@Common/query/pagination.util';
+import { BrandListQueryContext } from './query/brand-list-query.resolver';
+import {
+  applyBrandListFilters,
+  applyBrandListOrderBy,
+} from './query/brand-query.translator';
 
 @Injectable()
 export class BrandsRepository extends BaseRepository {
@@ -22,42 +23,30 @@ export class BrandsRepository extends BaseRepository {
     super(db);
   }
 
-  async search(query: BrandListQueryDto) {
-    const status = parseCatalogLifecycleFilter(query.status);
-    const { page, limit, offset } = normalizePagination(query.page, query.limit);
-    const sort = resolveSort(query.sort, query.order, BRAND_SORT_FIELDS, 'name', 'asc');
+  async search(context: BrandListQueryContext) {
+    const { parsedQuery } = context;
 
-    let base = this.db
-      .selectFrom('brands')
-      .where('tenant_id', '=', this.tenantId);
-
-    base = applyCatalogLifecycleFilter(base, status, { supportsInactive: false });
-
-    base = applySearchFilter(base, query.search, (q, pattern) =>
-      q.where((eb) =>
-        eb.or([
-          eb('name', 'ilike', pattern),
-          eb('slug', 'ilike', pattern),
-          eb('description', 'ilike', pattern),
-        ]),
-      ),
+    const filtered = applyBrandListFilters(
+      this.db
+        .selectFrom('brands')
+        .where('tenant_id', '=', this.tenantId),
+      context,
     );
 
-    const countRow = await base
+    const countRow = await filtered
       .select((eb) => eb.fn.count<number>('id').as('total'))
       .executeTakeFirst();
     const total = Number(countRow?.total ?? 0);
 
-    const rows = await base
+    const rows = await applyBrandListOrderBy(filtered, context)
       .selectAll()
-      .orderBy(sort.field as 'name', sort.order)
-      .limit(limit)
-      .offset(offset)
+      .limit(parsedQuery.pageSize)
+      .offset(context.offset)
       .execute();
 
     return {
       rows: rows.map((row) => toCatalogResponse(row, false)),
-      pagination: buildPaginationMeta(page, limit, total),
+      pagination: buildPaginationMeta(parsedQuery.page, parsedQuery.pageSize, total),
     };
   }
 

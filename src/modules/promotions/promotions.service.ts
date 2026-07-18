@@ -11,18 +11,14 @@ import { DB } from '@DataAccess/database.types';
 import { BaseRepository } from '@DataAccess/base.repository';
 import { CreatePromoCodeDto, UpdatePromoCodeDto, PromoCodeResponseDto } from './dto/promo-code.dto';
 import { applyNotDeleted } from '@Common/utils/soft-delete';
-import {
-  applyCatalogLifecycleFilter,
-  getPromoDisplayStatus,
-  parseCatalogLifecycleFilter,
-} from '@Common/utils/marketing-lifecycle';
+import { getPromoDisplayStatus } from '@Common/utils/marketing-lifecycle';
 import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
-import { PromoListQueryDto, PROMO_SORT_FIELDS } from './dto/promo-list-query.dto';
-import { normalizePagination, buildPaginationMeta } from '@Common/query/pagination.util';
-import { resolveSort } from '@Common/query/sorting.util';
-import { applySearchFilter } from '@Common/query/search.util';
+import { PromoListQueryDto } from './dto/promo-list-query.dto';
+import { ParsedQuery } from '@Common/query/parsed-query.types';
+import { resolvePromoListQuery } from './query/promo-list-query.resolver';
+import { PromotionsRepository } from './promotions.repository';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
 import { roundMoney } from '../products/utils/pricing.util';
 import { computeDiscountAmount } from '@Common/utils/discount.util';
@@ -31,7 +27,10 @@ import { computeDiscountAmount } from '@Common/utils/discount.util';
 export class PromotionsService extends BaseRepository {
   private readonly logger = new Logger(PromotionsService.name);
 
-  constructor(@Inject(DATABASE_CONNECTION) db: Kysely<DB>) {
+  constructor(
+    @Inject(DATABASE_CONNECTION) db: Kysely<DB>,
+    private readonly repository: PromotionsRepository,
+  ) {
     super(db);
   }
 
@@ -53,41 +52,11 @@ export class PromotionsService extends BaseRepository {
     };
   }
 
-  async findAll(query: PromoListQueryDto) {
-    const status = parseCatalogLifecycleFilter(query.status);
-    const { page, limit, offset } = normalizePagination(query.page, query.limit);
-    const sort = resolveSort(
-      query.sort,
-      query.order,
-      PROMO_SORT_FIELDS,
-      'created_at',
-      'desc',
-    );
-
-    let base = this.db
-      .selectFrom('promo_codes')
-      .where('tenant_id', '=', this.tenantId);
-
-    base = applyCatalogLifecycleFilter(base, status);
-
-    base = applySearchFilter(base, query.search, (q, pattern) =>
-      q.where('code', 'ilike', pattern),
-    );
-
-    const countRow = await base
-      .select((eb) => eb.fn.count<number>('id').as('total'))
-      .executeTakeFirst();
-    const total = Number(countRow?.total ?? 0);
-
-    const rows = await base
-      .selectAll()
-      .orderBy(sort.field as 'created_at', sort.order)
-      .limit(limit)
-      .offset(offset)
-      .execute();
-
+  async findAll(query: PromoListQueryDto, pipeParsed?: ParsedQuery) {
+    const context = resolvePromoListQuery(query, pipeParsed);
+    const { rows, pagination } = await this.repository.search(context);
     const data = rows.map((row) => this.mapToResponse(row));
-    return buildPaginatedResponse(data, buildPaginationMeta(page, limit, total));
+    return buildPaginatedResponse(data, pagination);
   }
 
   async findById(id: number): Promise<PromoCodeResponseDto> {

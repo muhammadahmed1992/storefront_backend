@@ -33,6 +33,8 @@ import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 import { BrandListQueryDto } from './dto/brand-list-query.dto';
+import { ParsedQueryParam } from '@Common/decorators/parsed-query.decorator';
+import { ParsedQuery } from '@Common/query/parsed-query.types';
 
 @ApiTags('Brands')
 @ApiHeader({
@@ -52,9 +54,10 @@ export class BrandsController {
   @ApiResponse({ status: 200, description: 'Brands retrieved successfully' })
   async findAll(
     @Query() query: BrandListQueryDto,
+    @ParsedQueryParam() parsedQuery: ParsedQuery,
     @GetTenant() tenant: TenantContext,
   ) {
-    return this.service.findAll(tenant.id, query);
+    return this.service.findAll(tenant.id, query, parsedQuery);
   }
 
   @Get(':id')

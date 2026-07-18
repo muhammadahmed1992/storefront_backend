@@ -6,6 +6,8 @@ import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 import { AdminNavigationService } from '../admin/admin-navigation.service';
 import { CampaignsService } from '../campaigns/campaigns.service';
 import { CampaignListQueryDto } from '../campaigns/dto/campaign-list-query.dto';
+import { ParsedQueryParam } from '@Common/decorators/parsed-query.decorator';
+import { ParsedQuery } from '@Common/query/parsed-query.types';
 
 @ApiTags('Storefront')
 @ApiHeader({ name: 'X-Tenant-Domain', description: 'Tenant domain', required: true })
@@ -35,8 +37,9 @@ export class StorefrontController {
   @ApiOperation({ summary: 'Active storefront campaigns for tenant' })
   async getActiveCampaigns(
     @Query() query: CampaignListQueryDto,
+    @ParsedQueryParam() parsedQuery: ParsedQuery,
     @GetTenant() _tenant: TenantContext,
   ) {
-    return this.campaignsService.findActiveForStorefront(query);
+    return this.campaignsService.findActiveForStorefront(query, parsedQuery);
   }
 }

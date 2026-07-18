@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { OrdersService } from './orders.service';
-import { CreateOrderDto, UpdateOrderStatusDto } from './dto/create-order.dto';
+import { CreateOrderDto, UpdateOrderStatusDto, PreviewCheckoutDto } from './dto/create-order.dto';
 import { ListQueryDto } from '@Common/query/list-query.dto';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
 
@@ -19,6 +19,12 @@ import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator'
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
+
+  @Post('preview')
+  @ApiOperation({ summary: 'Preview checkout totals (server-calculated)' })
+  async previewCheckout(@Body() dto: PreviewCheckoutDto) {
+    return this.ordersService.previewCheckout(dto);
+  }
 
   @Post()
   @ApiOperation({ summary: 'Create a cash-on-delivery order' })

@@ -104,3 +104,17 @@ export class UpdateOrderStatusDto {
   @Min(1)
   statusId!: number;
 }
+
+export class PreviewCheckoutDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  promoCode?: string;
+
+  @ApiProperty({ type: [CreateOrderItemDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => CreateOrderItemDto)
+  items!: CreateOrderItemDto[];
+}

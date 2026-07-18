@@ -10,10 +10,12 @@ import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 import { BaseRepository } from '@DataAccess/base.repository';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { PreviewCheckoutDto } from './dto/create-order.dto';
 import { RolesLookupService } from '@Common/services/roles-lookup.service';
 import { ROLE_CUSTOMER } from '@Common/constants/roles.constants';
 import { computeFinalPrice, roundMoney } from '../products/utils/pricing.util';
 import { PromotionsService } from '../promotions/promotions.service';
+import { CampaignsService } from '../campaigns/campaigns.service';
 import { normalizePagination, buildPaginationMeta } from '@Common/query/pagination.util';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
 import { ListQueryDto } from '@Common/query/list-query.dto';
@@ -31,11 +33,33 @@ type DbOrTrx = Kysely<DB> | Transaction<DB>;
 interface ResolvedLineItem {
   productId: number;
   variantId: number;
+  categoryId: number | null;
+  brandId: number | null;
   quantity: number;
   unitPrice: number;
   referencePrice: number;
   productName: string;
   sku: string;
+}
+
+export interface CheckoutPricingResult {
+  subtotal: number;
+  campaignDiscount: number;
+  promoDiscount: number;
+  shipping: number;
+  total: number;
+  appliedPromoCode: string | null;
+  appliedCampaignTitle: string | null;
+  discountSource: 'promo' | 'campaign' | 'none';
+  lineItems: Array<{
+    productId: number;
+    variantId: number;
+    quantity: number;
+    unitPrice: number;
+    referencePrice: number;
+    productName: string;
+    sku: string;
+  }>;
 }
 
 @Injectable()
@@ -46,8 +70,18 @@ export class OrdersService extends BaseRepository {
     @Inject(DATABASE_CONNECTION) db: Kysely<DB>,
     private readonly rolesLookup: RolesLookupService,
     private readonly promotionsService: PromotionsService,
+    private readonly campaignsService: CampaignsService,
   ) {
     super(db);
+  }
+
+  async previewCheckout(dto: PreviewCheckoutDto): Promise<CheckoutPricingResult> {
+    const normalizedItems = this.normalizeOrderItems(dto.items);
+    const lineItems = await this.resolveLineItems(this.db, normalizedItems, {
+      lock: false,
+      validateStock: false,
+    });
+    return this.computeCheckoutPricing(lineItems, dto.promoCode);
   }
 
   async create(dto: CreateOrderDto) {
@@ -61,44 +95,32 @@ export class OrdersService extends BaseRepository {
     const order = await runDbOperation(
       () =>
         this.db.transaction().execute(async (trx) => {
-          const lineItems = await this.lockAndResolveLineItems(trx, normalizedItems);
-          const subtotal = roundMoney(
-            lineItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+          const lineItems = await this.resolveLineItems(trx, normalizedItems, {
+            lock: true,
+            validateStock: true,
+          });
+          const pricing = await this.computeCheckoutPricing(
+            lineItems,
+            dto.promoCode,
+            trx,
           );
 
-          let promoDiscount = 0;
-          let appliedPromoCode: string | null = null;
-          if (dto.promoCode) {
-            const promo = await this.promotionsService.validateForCheckout(dto.promoCode, subtotal);
-            promoDiscount = promo.discountAmount;
-            appliedPromoCode = promo.code;
-          }
-
-          const totalAmount = roundMoney(Math.max(0, subtotal - promoDiscount));
+          const {
+            subtotal,
+            total: totalAmount,
+            appliedPromoCode,
+            appliedCampaignTitle,
+            campaignDiscount,
+            promoDiscount,
+          } = pricing;
+          const orderDiscount =
+            pricing.discountSource === 'promo' ? promoDiscount : campaignDiscount;
 
           for (const item of lineItems) {
             await this.deductVariantStock(trx, item.variantId, item.quantity, item.productName);
           }
 
-          const customerRoleId = this.rolesLookup.requireIdByName(ROLE_CUSTOMER);
-          const guestEmail =
-            dto.email?.toLowerCase().trim()
-            || `guest+${Date.now()}@checkout.local`;
-
-          const user = await trx
-            .insertInto('users')
-            .values({
-              tenant_id: this.tenantId,
-              email: guestEmail,
-              first_name: dto.customerName.trim(),
-              last_name: null,
-              phone: dto.phone.trim(),
-              password_hash: null,
-              role_id: customerRoleId,
-              is_active: true,
-            })
-            .returning(['id'])
-            .executeTakeFirstOrThrow();
+          const user = await this.resolveOrCreateCustomer(trx, dto);
 
           const address = await trx
             .insertInto('addresses')
@@ -119,7 +141,12 @@ export class OrdersService extends BaseRepository {
             dto.notes?.trim(),
             dto.deliveryType ? `Delivery: ${dto.deliveryType}` : null,
             'Payment: Cash on delivery',
-            appliedPromoCode ? `Promo: ${appliedPromoCode} (-${promoDiscount.toFixed(2)})` : null,
+            `Subtotal: ${subtotal.toFixed(2)}`,
+            appliedCampaignTitle
+              ? `Campaign: ${appliedCampaignTitle} (-${orderDiscount.toFixed(2)})`
+              : null,
+            appliedPromoCode ? `Promo: ${appliedPromoCode} (-${orderDiscount.toFixed(2)})` : null,
+            `Total: ${totalAmount.toFixed(2)}`,
           ].filter(Boolean);
 
           const inserted = await trx
@@ -270,36 +297,42 @@ export class OrdersService extends BaseRepository {
     await runDbOperation(
       () =>
         this.db.transaction().execute(async (trx) => {
-          const existing = await trx
-            .selectFrom('orders as o')
-            .leftJoin('order_status as os', 'os.id', 'o.status_id')
-            .select(['o.id', 'o.status_id', 'os.status as current_status'])
-            .where('o.id', '=', id)
-            .where('o.tenant_id', '=', this.tenantId)
+          const order = await trx
+            .selectFrom('orders')
+            .select(['id', 'status_id'])
+            .where('id', '=', id)
+            .where('tenant_id', '=', this.tenantId)
             .forUpdate()
             .executeTakeFirst();
 
-          if (!existing) {
+          if (!order) {
             throw new NotFoundException(`Order with ID ${id} not found`);
           }
 
-          if (existing.status_id === statusId) {
+          if (order.status_id === statusId) {
             return;
           }
 
-          const status = await trx
+          const currentStatus = await trx
+            .selectFrom('order_status')
+            .select(['id', 'status'])
+            .where('id', '=', order.status_id)
+            .executeTakeFirst();
+
+          const nextStatus = await trx
             .selectFrom('order_status')
             .select(['id', 'status'])
             .where('id', '=', statusId)
             .executeTakeFirst();
 
-          if (!status) {
+          if (!nextStatus) {
             throw new BadRequestException(`Invalid status ID ${statusId}`);
           }
 
-          assertValidOrderTransition(existing.current_status, status.status);
+          assertValidOrderTransition(currentStatus?.status, nextStatus.status);
 
-          if (shouldRestoreInventoryOnCancel(existing.current_status, status.status)) {
+          if (shouldRestoreInventoryOnCancel(currentStatus?.status, nextStatus.status)) {
+            await this.lockOrderVariantRows(trx, id);
             await this.restoreOrderStock(trx, id);
           }
 
@@ -307,7 +340,7 @@ export class OrdersService extends BaseRepository {
             status_id: statusId,
             updated_at: new Date(),
           };
-          const label = String(status.status || '').toLowerCase();
+          const label = String(nextStatus.status || '').toLowerCase();
           if (label === ORDER_STATUS_LABELS.PROCESSING) {
             patch.confirmed_at = new Date();
           }
@@ -382,9 +415,85 @@ export class OrdersService extends BaseRepository {
     return Array.from(map.values());
   }
 
-  private async lockAndResolveLineItems(
-    trx: Transaction<DB>,
+  private async computeCheckoutPricing(
+    lineItems: ResolvedLineItem[],
+    promoCode?: string | null,
+    db: DbOrTrx = this.db,
+  ): Promise<CheckoutPricingResult> {
+    const subtotal = roundMoney(
+      lineItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+    );
+
+    const campaignDiscount = await this.campaignsService.computeBestCheckoutDiscount(
+      lineItems.map((item) => ({
+        productId: item.productId,
+        variantId: item.variantId,
+        categoryId: item.categoryId,
+        brandId: item.brandId,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+      })),
+      subtotal,
+      db,
+    );
+
+    let promoResult: Awaited<ReturnType<PromotionsService['validateForCheckout']>> | null = null;
+    if (promoCode) {
+      promoResult = await this.promotionsService.validateForCheckout(promoCode, subtotal);
+    }
+
+    const campaignTotal = roundMoney(Math.max(0, subtotal - campaignDiscount.discountAmount));
+    const promoTotal = promoResult?.totalAfterDiscount ?? subtotal;
+
+    let total = subtotal;
+    let appliedPromoCode: string | null = null;
+    let appliedCampaignTitle: string | null = null;
+    let promoDiscount = 0;
+    let campaignDiscountAmount = 0;
+    let discountSource: CheckoutPricingResult['discountSource'] = 'none';
+
+    if (promoResult && promoTotal <= campaignTotal) {
+      total = promoTotal;
+      promoDiscount = promoResult.discountAmount;
+      appliedPromoCode = promoResult.code;
+      discountSource = 'promo';
+    } else if (campaignDiscount.discountAmount > 0) {
+      total = campaignTotal;
+      campaignDiscountAmount = campaignDiscount.discountAmount;
+      appliedCampaignTitle = campaignDiscount.campaignTitle;
+      discountSource = 'campaign';
+    } else if (promoResult) {
+      total = promoTotal;
+      promoDiscount = promoResult.discountAmount;
+      appliedPromoCode = promoResult.code;
+      discountSource = 'promo';
+    }
+
+    return {
+      subtotal,
+      campaignDiscount: campaignDiscountAmount,
+      promoDiscount,
+      shipping: 0,
+      total,
+      appliedPromoCode,
+      appliedCampaignTitle,
+      discountSource,
+      lineItems: lineItems.map((item) => ({
+        productId: item.productId,
+        variantId: item.variantId,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        referencePrice: item.referencePrice,
+        productName: item.productName,
+        sku: item.sku,
+      })),
+    };
+  }
+
+  private async resolveLineItems(
+    db: DbOrTrx,
     items: Array<{ productId: number; variantId?: number; quantity: number }>,
+    options: { lock: boolean; validateStock: boolean },
   ): Promise<ResolvedLineItem[]> {
     const sortedItems = [...items].sort((a, b) => {
       const left = a.variantId ?? a.productId;
@@ -399,13 +508,15 @@ export class OrdersService extends BaseRepository {
         throw new BadRequestException('Order item quantity must be greater than zero.');
       }
 
-      const product = await trx
+      const productQuery = db
         .selectFrom('products')
-        .select(['id', 'name', 'is_active', 'deleted_at'])
+        .select(['id', 'name', 'is_active', 'deleted_at', 'category_id', 'brand_id'])
         .where('id', '=', item.productId)
-        .where('tenant_id', '=', this.tenantId)
-        .forUpdate()
-        .executeTakeFirst();
+        .where('tenant_id', '=', this.tenantId);
+
+      const product = options.lock
+        ? await productQuery.forUpdate().executeTakeFirst()
+        : await productQuery.executeTakeFirst();
 
       if (!product || product.deleted_at || !product.is_active) {
         throw new BadRequestException(`Product ${item.productId} is unavailable.`);
@@ -413,7 +524,7 @@ export class OrdersService extends BaseRepository {
 
       let variant;
       if (item.variantId) {
-        variant = await trx
+        const variantQuery = db
           .selectFrom('product_variants')
           .select([
             'id',
@@ -425,11 +536,13 @@ export class OrdersService extends BaseRepository {
           ])
           .where('id', '=', item.variantId)
           .where('product_id', '=', item.productId)
-          .where('tenant_id', '=', this.tenantId)
-          .forUpdate()
-          .executeTakeFirst();
+          .where('tenant_id', '=', this.tenantId);
+
+        variant = options.lock
+          ? await variantQuery.forUpdate().executeTakeFirst()
+          : await variantQuery.executeTakeFirst();
       } else {
-        const variants = await trx
+        const variantsQuery = db
           .selectFrom('product_variants')
           .select([
             'id',
@@ -441,23 +554,19 @@ export class OrdersService extends BaseRepository {
           ])
           .where('product_id', '=', item.productId)
           .where('tenant_id', '=', this.tenantId)
-          .where('is_active', '=', true)
-          .forUpdate()
-          .execute();
+          .where('is_active', '=', true);
 
-        variant = variants.sort(
-          (a, b) =>
-            computeFinalPrice(
-              Number(a.selling_price),
-              a.discount_percent != null ? Number(a.discount_percent) : null,
-              { discountsEnabled: this.hasFeature('discounts') },
-            )
-            - computeFinalPrice(
-              Number(b.selling_price),
-              b.discount_percent != null ? Number(b.discount_percent) : null,
-              { discountsEnabled: this.hasFeature('discounts') },
-            ),
-        )[0];
+        const variants = options.lock
+          ? await variantsQuery.forUpdate().execute()
+          : await variantsQuery.execute();
+
+        if (variants.length === 0) {
+          throw new BadRequestException(`Variant for product ${item.productId} is unavailable.`);
+        }
+        if (variants.length > 1) {
+          throw new BadRequestException('Variant selection required.');
+        }
+        variant = variants[0];
       }
 
       if (!variant || !variant.is_active) {
@@ -465,7 +574,7 @@ export class OrdersService extends BaseRepository {
       }
 
       const stock = Number(variant.stock_quantity ?? 0);
-      if (stock < item.quantity) {
+      if (options.validateStock && stock < item.quantity) {
         throw new BadRequestException(
           `Insufficient stock for ${product.name}. Available: ${stock}, requested: ${item.quantity}.`,
         );
@@ -482,6 +591,8 @@ export class OrdersService extends BaseRepository {
       resolved.push({
         productId: item.productId,
         variantId: variant.id,
+        categoryId: product.category_id ?? null,
+        brandId: product.brand_id ?? null,
         quantity: item.quantity,
         unitPrice,
         referencePrice,
@@ -515,6 +626,28 @@ export class OrdersService extends BaseRepository {
     }
   }
 
+  private async lockOrderVariantRows(trx: Transaction<DB>, orderId: number) {
+    const items = await trx
+      .selectFrom('order_items')
+      .select(['variant_id'])
+      .where('order_id', '=', orderId)
+      .execute();
+
+    const variantIds = [
+      ...new Set(items.map((item) => item.variant_id).filter((id): id is number => !!id)),
+    ].sort((a, b) => a - b);
+
+    for (const variantId of variantIds) {
+      await trx
+        .selectFrom('product_variants')
+        .select('id')
+        .where('id', '=', variantId)
+        .where('tenant_id', '=', this.tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+    }
+  }
+
   private async restoreOrderStock(trx: Transaction<DB>, orderId: number) {
     const items = await trx
       .selectFrom('order_items')
@@ -531,5 +664,69 @@ export class OrdersService extends BaseRepository {
         .where('tenant_id', '=', this.tenantId)
         .execute();
     }
+  }
+
+  private async resolveOrCreateCustomer(trx: Transaction<DB>, dto: CreateOrderDto) {
+    const customerRoleId = this.rolesLookup.requireIdByName(ROLE_CUSTOMER);
+    const email = dto.email?.toLowerCase().trim() || null;
+    const phone = dto.phone.trim();
+    const customerName = dto.customerName.trim();
+
+    let existing: { id: number } | null = null;
+
+    if (email) {
+      existing = (await trx
+        .selectFrom('users')
+        .select(['id'])
+        .where('tenant_id', '=', this.tenantId)
+        .where('email', '=', email)
+        .where('role_id', '=', customerRoleId)
+        .executeTakeFirst()) ?? null;
+    }
+
+    if (!existing && phone) {
+      existing = (await trx
+        .selectFrom('users')
+        .select(['id'])
+        .where('tenant_id', '=', this.tenantId)
+        .where('phone', '=', phone)
+        .where('role_id', '=', customerRoleId)
+        .executeTakeFirst()) ?? null;
+    }
+
+    if (existing) {
+      await trx
+        .updateTable('users')
+        .set({
+          first_name: customerName,
+          phone,
+          ...(email ? { email } : {}),
+          updated_at: new Date(),
+        })
+        .where('id', '=', existing.id)
+        .where('tenant_id', '=', this.tenantId)
+        .execute();
+
+      return { id: existing.id };
+    }
+
+    const guestEmail =
+      email
+      || `guest+${this.tenantId}+${phone.replace(/\D/g, '') || Date.now()}@checkout.local`;
+
+    return trx
+      .insertInto('users')
+      .values({
+        tenant_id: this.tenantId,
+        email: guestEmail,
+        first_name: customerName,
+        last_name: null,
+        phone,
+        password_hash: null,
+        role_id: customerRoleId,
+        is_active: true,
+      })
+      .returning(['id'])
+      .executeTakeFirstOrThrow();
   }
 }

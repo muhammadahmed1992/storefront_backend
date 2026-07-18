@@ -44,8 +44,25 @@ import { resolveSort } from '@Common/query/sorting.util';
 import { applySearchFilter } from '@Common/query/search.util';
 import { applyEqFilter } from '@Common/query/filtering.util';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
+import { computeDiscountAmount, assertPositiveDiscount } from '@Common/utils/discount.util';
+import { roundMoney } from '../products/utils/pricing.util';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
+
+export interface CampaignCheckoutLineItem {
+  productId: number;
+  variantId: number;
+  categoryId: number | null;
+  brandId: number | null;
+  quantity: number;
+  unitPrice: number;
+}
+
+export interface CampaignCheckoutDiscount {
+  discountAmount: number;
+  campaignId: number | null;
+  campaignTitle: string | null;
+}
 
 @Injectable()
 export class CampaignsService extends BaseRepository {
@@ -338,6 +355,11 @@ export class CampaignsService extends BaseRepository {
   async create(dto: CreateCampaignDto): Promise<CampaignResponseDto> {
     const targetType = normalizeCampaignTargetType(dto.targetType);
     await this.assertTargetIds(targetType, dto);
+    assertPositiveDiscount(
+      dto.discountType,
+      dto.discountValue,
+      dto.isActive !== false,
+    );
 
     try {
       const campaign = await runDbOperation(
@@ -403,6 +425,12 @@ export class CampaignsService extends BaseRepository {
     if (shouldSyncTargets) {
       await this.assertTargetIds(targetType, targetSyncDto ?? {});
     }
+
+    const nextDiscountType = dto.discountType ?? existing.discountType;
+    const nextDiscountValue =
+      dto.discountValue !== undefined ? dto.discountValue : Number(existing.discountValue);
+    const nextIsActive = dto.isActive !== undefined ? dto.isActive : existing.isActive;
+    assertPositiveDiscount(nextDiscountType, nextDiscountValue, nextIsActive !== false);
 
     try {
       await runDbOperation(
@@ -505,5 +533,106 @@ export class CampaignsService extends BaseRepository {
       logTransactionFailure(this.logger, 'campaign', 'restore', error);
       throw error;
     }
+  }
+
+  /** Best automatic campaign discount for checkout — promos compared separately in orders service. */
+  async computeBestCheckoutDiscount(
+    lineItems: CampaignCheckoutLineItem[],
+    subtotal: number,
+    db: DbOrTrx = this.db,
+  ): Promise<CampaignCheckoutDiscount> {
+    const now = new Date();
+    const rows = await db
+      .selectFrom('marketing_campaigns')
+      .selectAll()
+      .where('tenant_id', '=', this.tenantId)
+      .where('deleted_at', 'is', null)
+      .where('is_active', '=', true)
+      .where('type', '=', 'campaign')
+      .where((eb) => eb.or([eb('valid_from', 'is', null), eb('valid_from', '<=', now)]))
+      .where((eb) => eb.or([eb('valid_until', 'is', null), eb('valid_until', '>=', now)]))
+      .execute();
+
+    const activeRows = rows.filter((row) => getCampaignDisplayStatus(row) === 'active');
+    const targetMap = await this.loadTargetsForCampaigns(activeRows.map((row) => row.id));
+
+    let best: CampaignCheckoutDiscount = {
+      discountAmount: 0,
+      campaignId: null,
+      campaignTitle: null,
+    };
+
+    for (const row of activeRows) {
+      const targets = targetMap.get(row.id) ?? emptyCampaignTargetIds();
+      const targetType = normalizeCampaignTargetType(row.target_type);
+      const eligibleSubtotal = this.sumEligibleCampaignSubtotal(lineItems, targetType, targets);
+      if (eligibleSubtotal <= 0) continue;
+
+      const { discountAmount } = computeDiscountAmount(
+        eligibleSubtotal,
+        row.discount_type,
+        Number(row.discount_value),
+        {
+          minOrderAmount: Number(row.min_order_amount ?? 0),
+          maxDiscountAmount:
+            row.max_discount_amount != null ? Number(row.max_discount_amount) : null,
+        },
+      );
+
+      if (discountAmount > best.discountAmount) {
+        best = {
+          discountAmount,
+          campaignId: row.id,
+          campaignTitle: row.title,
+        };
+      }
+    }
+
+    if (best.discountAmount > subtotal) {
+      best.discountAmount = roundMoney(subtotal);
+    }
+
+    return best;
+  }
+
+  private sumEligibleCampaignSubtotal(
+    lineItems: CampaignCheckoutLineItem[],
+    targetType: CampaignTargetType,
+    targets: CampaignTargetIds,
+  ): number {
+    let sum = 0;
+
+    for (const item of lineItems) {
+      const lineTotal = item.unitPrice * item.quantity;
+      if (targetType === 'store') {
+        sum += lineTotal;
+        continue;
+      }
+      if (
+        targetType === 'categories'
+        && item.categoryId
+        && targets.categoryIds.includes(item.categoryId)
+      ) {
+        sum += lineTotal;
+        continue;
+      }
+      if (
+        targetType === 'brands'
+        && item.brandId
+        && targets.brandIds.includes(item.brandId)
+      ) {
+        sum += lineTotal;
+        continue;
+      }
+      if (targetType === 'products' && targets.productIds.includes(item.productId)) {
+        sum += lineTotal;
+        continue;
+      }
+      if (targetType === 'variants' && targets.variantIds.includes(item.variantId)) {
+        sum += lineTotal;
+      }
+    }
+
+    return roundMoney(sum);
   }
 }

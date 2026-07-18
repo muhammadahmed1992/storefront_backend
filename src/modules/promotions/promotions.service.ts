@@ -25,6 +25,7 @@ import { resolveSort } from '@Common/query/sorting.util';
 import { applySearchFilter } from '@Common/query/search.util';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
 import { roundMoney } from '../products/utils/pricing.util';
+import { computeDiscountAmount } from '@Common/utils/discount.util';
 
 @Injectable()
 export class PromotionsService extends BaseRepository {
@@ -134,14 +135,12 @@ export class PromotionsService extends BaseRepository {
     }
 
     const discountValue = Number(row.discount_value);
-    let discountAmount = 0;
-    if (row.discount_type === 'fixed_amount') {
-      discountAmount = discountValue;
-    } else {
-      discountAmount = subtotal * (discountValue / 100);
-    }
-    discountAmount = roundMoney(Math.min(discountAmount, subtotal));
-    const totalAfterDiscount = roundMoney(Math.max(0, subtotal - discountAmount));
+    const { discountAmount, totalAfterDiscount } = computeDiscountAmount(
+      subtotal,
+      row.discount_type,
+      discountValue,
+      { minOrderAmount: Number(row.min_order_amount ?? 0) },
+    );
 
     return {
       code: row.code,

@@ -14,23 +14,20 @@ import {
 import { ProductListQueryDto } from '../dto/product-list-query.dto';
 import {
   isProductSortableField,
+  PRODUCT_LEGACY_FILTER_FIELDS,
   PRODUCT_QUERY_CONFIG,
-  resolveProductSortColumn,
+  resolveProductSortDefinition,
 } from '../constants/product-query.config';
+
+type LegacyParamRule =
+  (typeof PRODUCT_QUERY_CONFIG.legacyParams)[keyof typeof PRODUCT_QUERY_CONFIG.legacyParams];
 
 export interface ProductListQueryContext {
   parsedQuery: ParsedQuery;
   search?: string;
   lifecycleStatus: CatalogLifecycleStatus;
+  offset: number;
 }
-
-const LEGACY_FILTER_FIELDS = new Set([
-  'categoryId',
-  'brandId',
-  'minPrice',
-  'maxPrice',
-  'purchasable',
-]);
 
 /** Maps validated DTO (+ optional pipe output) into a product-scoped ParsedQuery. */
 export function resolveProductListQuery(
@@ -41,14 +38,13 @@ export function resolveProductListQuery(
   const lifecycleStatus = resolveLifecycleStatus(dto);
   const search = normalizeSearchTerm(dto.search);
 
-  const andFilters = buildLegacyFilters(dto);
+  const legacyFilters = buildLegacyFilters(dto);
   const pipeFilters = (pipeParsed?.where.and ?? []).filter(
-    (filter) => !LEGACY_FILTER_FIELDS.has(filter.field),
+    (filter) => !PRODUCT_LEGACY_FILTER_FIELDS.has(filter.field),
   );
 
-  for (const filter of pipeFilters) {
-    assertFilterableField(filter.field);
-  }
+  assertFilterFields([...legacyFilters, ...pipeFilters]);
+  assertFilterFields((pipeParsed?.where.or ?? []).flat());
 
   const orderBy = resolveProductOrderBy(dto.sort, dto.order, pipeParsed?.orderBy);
 
@@ -57,33 +53,57 @@ export function resolveProductListQuery(
       page,
       pageSize: limit,
       where: {
-        and: [...andFilters, ...pipeFilters],
+        and: [...legacyFilters, ...pipeFilters],
         or: pipeParsed?.where.or ?? [],
       },
       orderBy,
     },
     search,
     lifecycleStatus,
+    offset: (page - 1) * limit,
   };
 }
 
 function buildLegacyFilters(dto: ProductListQueryDto): ParsedFieldFilter[] {
   const filters: ParsedFieldFilter[] = [];
 
-  if (dto.categoryId != null && dto.categoryId > 0) {
-    filters.push({ field: 'categoryId', operator: 'eq', value: dto.categoryId });
-  }
-  if (dto.brandId != null && dto.brandId > 0) {
-    filters.push({ field: 'brandId', operator: 'eq', value: dto.brandId });
-  }
-  if (dto.minPrice != null) {
-    filters.push({ field: 'minPrice', operator: 'gte', value: dto.minPrice });
-  }
-  if (dto.maxPrice != null) {
-    filters.push({ field: 'maxPrice', operator: 'lte', value: dto.maxPrice });
-  }
-  if (dto.purchasable) {
-    filters.push({ field: 'purchasable', operator: 'eq', value: true });
+  for (const [param, rule] of Object.entries(PRODUCT_QUERY_CONFIG.legacyParams)) {
+    const raw = dto[param as keyof ProductListQueryDto];
+    const legacyRule = rule as LegacyParamRule;
+
+    if ('positiveInt' in legacyRule && legacyRule.positiveInt) {
+      if (raw == null || !Number.isInteger(raw) || Number(raw) <= 0) {
+        continue;
+      }
+      filters.push({
+        field: legacyRule.field,
+        operator: legacyRule.operator,
+        value: raw as number,
+      });
+      continue;
+    }
+
+    if ('truthy' in legacyRule && legacyRule.truthy) {
+      if (!raw) {
+        continue;
+      }
+      filters.push({
+        field: legacyRule.field,
+        operator: legacyRule.operator,
+        value: 'value' in legacyRule ? legacyRule.value ?? true : true,
+      });
+      continue;
+    }
+
+    if (raw == null) {
+      continue;
+    }
+
+    filters.push({
+      field: legacyRule.field,
+      operator: legacyRule.operator,
+      value: raw as number,
+    });
   }
 
   return filters;
@@ -111,7 +131,7 @@ function resolveProductOrderBy(
 
   if (!requestedField) {
     return {
-      field: PRODUCT_QUERY_CONFIG.defaultSort.field,
+      field: PRODUCT_QUERY_CONFIG.defaultSort.dbColumn,
       direction: normalizeSortDirection(
         order ?? pipeOrderBy?.direction ?? PRODUCT_QUERY_CONFIG.defaultSort.direction,
       ),
@@ -122,12 +142,15 @@ function resolveProductOrderBy(
     throw new BadRequestException(`Unsupported sort field "${requestedField}".`);
   }
 
-  const column = resolveProductSortColumn(requestedField);
-  if (!column) {
+  const definition = resolveProductSortDefinition(requestedField);
+  if (!definition) {
     throw new BadRequestException(`Unsupported sort field "${requestedField}".`);
   }
 
-  return { field: column, direction: normalizeSortDirection(order ?? pipeOrderBy?.direction) };
+  return {
+    field: definition.dbColumn,
+    direction: normalizeSortDirection(order ?? pipeOrderBy?.direction),
+  };
 }
 
 function normalizeSortDirection(value?: string | SortDirection): SortDirection {
@@ -138,9 +161,13 @@ function normalizeSortDirection(value?: string | SortDirection): SortDirection {
   throw new BadRequestException('sortDir must be either "asc" or "desc".');
 }
 
-function assertFilterableField(field: string): void {
-  if (!field.includes('.') && field in PRODUCT_QUERY_CONFIG.filterable) {
-    return;
+function assertFilterFields(filters: ParsedFieldFilter[]): void {
+  for (const filter of filters) {
+    if (filter.field.includes('.')) {
+      throw new BadRequestException(`Unsupported filter field "${filter.field}".`);
+    }
+    if (!(filter.field in PRODUCT_QUERY_CONFIG.filterable)) {
+      throw new BadRequestException(`Unsupported filter field "${filter.field}".`);
+    }
   }
-  throw new BadRequestException(`Unsupported filter field "${field}".`);
 }

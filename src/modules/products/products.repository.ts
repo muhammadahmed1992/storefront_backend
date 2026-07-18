@@ -14,12 +14,9 @@ import { generateSlug } from './utils/slug.util';
 import { buildVariantSku } from './utils/variant-sku.builder';
 import { applyNotDeleted } from '@Common/utils/soft-delete';
 import {
-  applyCatalogLifecycleFilter,
-} from '@Common/utils/catalog-lifecycle';
-import { ProductListQueryContext } from './query/product-list-query.resolver';
-import {
-  applyProductParsedQuery,
-  applyProductSearch,
+  applyProductListFilters,
+  applyProductListOrderBy,
+  ProductListExecutionContext,
 } from './query/product-query.translator';
 
 export interface ResolvedVariantAttribute {
@@ -261,38 +258,17 @@ export class ProductsRepository extends BaseRepository {
     };
   }
 
-  async search(context: ProductListQueryContext) {
-    const { parsedQuery, search, lifecycleStatus } = context;
-    const offset = (parsedQuery.page - 1) * parsedQuery.pageSize;
-    const translatorCtx = {
-      tenantId: this.tenantId,
-      discountsEnabled: this.hasFeature('discounts'),
-    };
+  async search(context: ProductListExecutionContext) {
+    const { parsedQuery } = context;
 
-    let base = applyCatalogLifecycleFilter(
-      this.db
-        .selectFrom('products as p')
-        .leftJoin('categories as c', 'c.id', 'p.category_id')
-        .leftJoin('brands as b', 'b.id', 'p.brand_id')
-        .leftJoin('product_images as img', (join) =>
-          join
-            .onRef('img.product_id', '=', 'p.id')
-            .on('img.is_primary', '=', true),
-        )
-        .where('p.tenant_id', '=', this.tenantId),
-      lifecycleStatus,
-      { tableOrAlias: 'p' },
-    );
+    const filtered = applyProductListFilters(this.buildListBaseQuery(), context);
 
-    base = applyProductSearch(base, search);
-    base = applyProductParsedQuery(base, parsedQuery, translatorCtx);
-
-    const countRow = await base
+    const countRow = await filtered
       .select((eb) => eb.fn.count<number>('p.id').distinct().as('total'))
       .executeTakeFirst();
     const total = Number(countRow?.total ?? 0);
 
-    const rows = await base
+    const rows = await applyProductListOrderBy(filtered, context)
       .select([
         'p.id',
         'p.name',
@@ -311,7 +287,7 @@ export class ProductsRepository extends BaseRepository {
         )`.as('variant_count'),
       ])
       .limit(parsedQuery.pageSize)
-      .offset(offset)
+      .offset(context.offset)
       .execute();
 
     const productIds = rows.map((r) => r.id);
@@ -330,6 +306,19 @@ export class ProductsRepository extends BaseRepository {
       variants,
       pagination: buildPaginationMeta(parsedQuery.page, parsedQuery.pageSize, total),
     };
+  }
+
+  private buildListBaseQuery() {
+    return this.db
+      .selectFrom('products as p')
+      .leftJoin('categories as c', 'c.id', 'p.category_id')
+      .leftJoin('brands as b', 'b.id', 'p.brand_id')
+      .leftJoin('product_images as img', (join) =>
+        join
+          .onRef('img.product_id', '=', 'p.id')
+          .on('img.is_primary', '=', true),
+      )
+      .where('p.tenant_id', '=', this.tenantId);
   }
 
   async getSlugAndName(productId: number) {

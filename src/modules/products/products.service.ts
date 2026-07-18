@@ -10,6 +10,7 @@ import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductListQueryDto } from './dto/product-list-query.dto';
 import { ParsedQuery } from '@Common/query/parsed-query.types';
 import { resolveProductListQuery } from './query/product-list-query.resolver';
+import { ProductListExecutionContext } from './query/product-query.translator';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
 import { CreateVariantDto } from './dto/create-variant.dto';
 import { VariantAttributeDto } from './dto/variant-attribute.dto';
@@ -134,7 +135,14 @@ export class ProductsService {
   }
 
   async findAll(query: ProductListQueryDto, pipeParsed?: ParsedQuery) {
-    const context = resolveProductListQuery(query, pipeParsed);
+    const resolved = resolveProductListQuery(query, pipeParsed);
+    const context: ProductListExecutionContext = {
+      ...resolved,
+      runtime: {
+        tenantId: this.tenantId,
+        discountsEnabled: this.discountsEnabled,
+      },
+    };
     const { rows, variants, pagination } = await this.repository.search(context);
     const data = rows.map((row) => {
       const productVariants = variants.filter((v) => v.product_id === row.id);

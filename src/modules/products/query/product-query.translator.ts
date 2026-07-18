@@ -1,23 +1,34 @@
 import { BadRequestException } from '@nestjs/common';
-import { sql } from 'kysely';
 import {
   FilterOperator,
   ParsedFieldFilter,
   ParsedOrderBy,
-  ParsedQuery,
   ParsedWhereClause,
 } from '@Common/query/parsed-query.types';
-import { variantFinalPriceSql } from '../utils/pricing.util';
 import {
-  isProductFilterableField,
+  applyCatalogLifecycleFilter,
+} from '@Common/utils/catalog-lifecycle';
+import {
+  getProductFilterDefinition,
+  getProductSortDefinitionByColumn,
   PRODUCT_QUERY_CONFIG,
   PRODUCT_SEARCH_COLUMNS,
+  ProductFilterDefinition,
+  ProductFilterKind,
 } from '../constants/product-query.config';
 import { normalizeSearchTerm, toIlikePattern } from '@Common/query/search.util';
+import { ProductListQueryContext } from './product-list-query.resolver';
+import {
+  buildProductMinPriceSubquery,
+  needsProductPricingJoin,
+  PRODUCT_MIN_PRICE_ALIAS,
+  PRODUCT_MIN_PRICE_COLUMN,
+} from './product-min-price.subquery';
 
 type ProductListQueryBuilder = {
   where: (...args: unknown[]) => ProductListQueryBuilder;
   orderBy: (...args: unknown[]) => ProductListQueryBuilder;
+  leftJoin: (...args: unknown[]) => ProductListQueryBuilder;
 };
 
 export interface ProductQueryTranslatorContext {
@@ -25,7 +36,94 @@ export interface ProductQueryTranslatorContext {
   discountsEnabled: boolean;
 }
 
-export function applyProductSearch<T extends ProductListQueryBuilder>(
+export interface ProductListExecutionContext extends ProductListQueryContext {
+  runtime: ProductQueryTranslatorContext;
+}
+
+const COLUMN_OPERATORS: Record<
+  FilterOperator,
+  (eb: any, column: string, value: unknown) => unknown
+> = {
+  eq: (eb, column, value) => eb(column, '=', value),
+  ne: (eb, column, value) => eb(column, '!=', value),
+  gt: (eb, column, value) => eb(column, '>', value),
+  gte: (eb, column, value) => eb(column, '>=', value),
+  lt: (eb, column, value) => eb(column, '<', value),
+  lte: (eb, column, value) => eb(column, '<=', value),
+  contains: (eb, column, value) => eb(column, 'ilike', `%${value}%`),
+  startsWith: (eb, column, value) => eb(column, 'ilike', `${value}%`),
+  endsWith: (eb, column, value) => eb(column, 'ilike', `%${value}`),
+  in: (eb, column, value) => eb(column, 'in', normalizeArrayValue(value, 'in')),
+  notIn: (eb, column, value) =>
+    eb(column, 'not in', normalizeArrayValue(value, 'notIn')),
+};
+
+const PRICE_FILTER_FIELDS = new Set(['minPrice', 'maxPrice']);
+
+/**
+ * Applies lifecycle, search, and filters only.
+ * Sort is intentionally excluded so COUNT queries are not coupled to ORDER BY.
+ */
+export function applyProductListFilters<T extends ProductListQueryBuilder>(
+  query: T,
+  context: ProductListExecutionContext,
+): T {
+  let next = applyCatalogLifecycleFilter(
+    query,
+    context.lifecycleStatus,
+    {
+      tableOrAlias: PRODUCT_QUERY_CONFIG.lifecycle.tableOrAlias,
+    },
+  ) as T;
+
+  next = applyProductSearch(next, context.search);
+  next = applyProductAndFilters(next, context.parsedQuery.where, context.runtime, {
+    includePrice: false,
+  });
+
+  if (needsProductPricingJoin(context.parsedQuery)) {
+    next = joinProductMinPrice(next, context.runtime);
+  }
+
+  next = applyProductAndFilters(next, context.parsedQuery.where, context.runtime, {
+    includePrice: true,
+    priceOnly: true,
+  });
+  next = applyProductOrFilters(next, context.parsedQuery.where, context.runtime);
+
+  return next;
+}
+
+/** Applies sort to an already-filtered listing query (data query only). */
+export function applyProductListOrderBy<T extends ProductListQueryBuilder>(
+  query: T,
+  context: ProductListExecutionContext,
+): T {
+  return applyProductOrderBy(query, context.parsedQuery.orderBy, context.runtime);
+}
+
+/** @deprecated Use applyProductListFilters + applyProductListOrderBy separately. */
+export function applyProductListQuery<T extends ProductListQueryBuilder>(
+  query: T,
+  context: ProductListExecutionContext,
+): T {
+  const filtered = applyProductListFilters(query, context);
+  return applyProductListOrderBy(filtered, context);
+}
+
+function joinProductMinPrice<T extends ProductListQueryBuilder>(
+  query: T,
+  ctx: ProductQueryTranslatorContext,
+): T {
+  const pricing = buildProductMinPriceSubquery(ctx);
+  return query.leftJoin(
+    pricing,
+    `${PRODUCT_MIN_PRICE_ALIAS}.product_id`,
+    'p.id',
+  ) as T;
+}
+
+function applyProductSearch<T extends ProductListQueryBuilder>(
   query: T,
   search?: string,
 ): T {
@@ -36,46 +134,46 @@ export function applyProductSearch<T extends ProductListQueryBuilder>(
 
   const pattern = toIlikePattern(term);
   return query.where((eb: any) =>
-    eb.or(
-      PRODUCT_SEARCH_COLUMNS.map((column) => eb(column, 'ilike', pattern)),
-    ),
+    eb.or(PRODUCT_SEARCH_COLUMNS.map((column) => eb(column, 'ilike', pattern))),
   ) as T;
 }
 
-export function applyProductParsedQuery<T extends ProductListQueryBuilder>(
-  query: T,
-  parsedQuery: ParsedQuery,
-  ctx: ProductQueryTranslatorContext,
-): T {
-  let next = applyProductWhere(query, parsedQuery.where, ctx);
-  if (parsedQuery.orderBy) {
-    next = applyProductOrderBy(next, parsedQuery.orderBy, ctx);
-  }
-  return next;
-}
-
-function applyProductWhere<T extends ProductListQueryBuilder>(
+function applyProductAndFilters<T extends ProductListQueryBuilder>(
   query: T,
   where: ParsedWhereClause,
   ctx: ProductQueryTranslatorContext,
+  options: { includePrice: boolean; priceOnly?: boolean },
 ): T {
   let next = query;
 
   for (const filter of where.and) {
+    const isPrice = PRICE_FILTER_FIELDS.has(filter.field);
+    if (options.priceOnly && !isPrice) continue;
+    if (!options.includePrice && isPrice) continue;
     next = applyProductFilter(next, filter, ctx);
   }
 
-  if (where.or.length) {
-    next = next.where((eb: any) =>
-      eb.or(
-        where.or.map((branch) =>
-          eb.and(branch.map((filter) => buildProductFilterExpression(eb, filter, ctx))),
-        ),
-      ),
-    ) as T;
+  return next;
+}
+
+function applyProductOrFilters<T extends ProductListQueryBuilder>(
+  query: T,
+  where: ParsedWhereClause,
+  ctx: ProductQueryTranslatorContext,
+): T {
+  if (!where.or.length) {
+    return query;
   }
 
-  return next;
+  return query.where((eb: any) =>
+    eb.or(
+      where.or.map((branch) =>
+        eb.and(
+          branch.map((filter) => buildProductFilterExpression(eb, filter, ctx)),
+        ),
+      ),
+    ),
+  ) as T;
 }
 
 function applyProductFilter<T extends ProductListQueryBuilder>(
@@ -83,38 +181,45 @@ function applyProductFilter<T extends ProductListQueryBuilder>(
   filter: ParsedFieldFilter,
   ctx: ProductQueryTranslatorContext,
 ): T {
-  if (!isProductFilterableField(filter.field)) {
+  const definition = getProductFilterDefinition(filter.field);
+  if (!definition) {
     throw new BadRequestException(`Unsupported filter field "${filter.field}".`);
   }
 
-  const config = PRODUCT_QUERY_CONFIG.filterable[filter.field];
-
-  if (config.kind === 'purchasable') {
-    if (filter.operator !== 'eq' || filter.value !== true) {
-      throw new BadRequestException('purchasable filter only supports eq=true.');
-    }
-    return applyPurchasableFilter(query, ctx.tenantId);
-  }
-
-  if (config.kind === 'effectivePriceMin') {
-    return applyEffectivePriceBound(query, filter, 'min', ctx);
-  }
-
-  if (config.kind === 'effectivePriceMax') {
-    return applyEffectivePriceBound(query, filter, 'max', ctx);
-  }
-
-  if (config.kind === 'column') {
-    return applyColumnFilter(query, config.column, filter);
-  }
-
-  throw new BadRequestException(`Unsupported filter field "${filter.field}".`);
+  const handler = FILTER_KIND_APPLIERS[definition.kind];
+  return handler(query, filter, definition, ctx);
 }
+
+const FILTER_KIND_APPLIERS: Record<
+  ProductFilterKind,
+  <T extends ProductListQueryBuilder>(
+    query: T,
+    filter: ParsedFieldFilter,
+    definition: ProductFilterDefinition,
+    ctx: ProductQueryTranslatorContext,
+  ) => T
+> = {
+  column: (query, filter, definition) =>
+    applyColumnFilter(query, definition.column!, filter),
+  effectivePriceMin: (query, filter, definition) =>
+    applyEffectivePriceBound(query, filter, definition),
+  effectivePriceMax: (query, filter, definition) =>
+    applyEffectivePriceBound(query, filter, definition),
+  purchasable: (query, filter, definition, ctx) =>
+    applyPurchasableFilter(query, filter, definition, ctx),
+};
 
 function applyPurchasableFilter<T extends ProductListQueryBuilder>(
   query: T,
-  tenantId: number,
+  filter: ParsedFieldFilter,
+  definition: ProductFilterDefinition,
+  ctx: ProductQueryTranslatorContext,
 ): T {
+  assertExpectedOperator(filter, definition.operator ?? 'eq');
+  if (filter.value !== true) {
+    throw new BadRequestException('purchasable filter only supports eq=true.');
+  }
+
   return query
     .where('p.is_active', '=', true)
     .where((eb: any) =>
@@ -123,7 +228,7 @@ function applyPurchasableFilter<T extends ProductListQueryBuilder>(
           .selectFrom('product_variants as pv_p')
           .select('pv_p.id')
           .whereRef('pv_p.product_id', '=', 'p.id')
-          .where('pv_p.tenant_id', '=', tenantId)
+          .where('pv_p.tenant_id', '=', ctx.tenantId)
           .where('pv_p.is_active', '=', true)
           .where('pv_p.stock_quantity', '>', 0),
       ),
@@ -133,24 +238,17 @@ function applyPurchasableFilter<T extends ProductListQueryBuilder>(
 function applyEffectivePriceBound<T extends ProductListQueryBuilder>(
   query: T,
   filter: ParsedFieldFilter,
-  bound: 'min' | 'max',
-  ctx: ProductQueryTranslatorContext,
+  definition: ProductFilterDefinition,
 ): T {
-  const operator = bound === 'min' ? 'gte' : 'lte';
-  if (filter.operator !== operator) {
-    throw new BadRequestException(
-      `${filter.field} filter only supports operator "${operator}".`,
-    );
-  }
+  assertExpectedOperator(filter, definition.operator!);
 
   const value = Number(filter.value);
   if (!Number.isFinite(value)) {
     throw new BadRequestException(`${filter.field} must be a number.`);
   }
 
-  const priceExpr = minEffectivePriceExpr(ctx);
-  const sqlOperator = bound === 'min' ? '>=' : '<=';
-  return query.where(priceExpr, sqlOperator, value) as T;
+  const sqlOperator = definition.kind === 'effectivePriceMin' ? '>=' : '<=';
+  return query.where(PRODUCT_MIN_PRICE_COLUMN, sqlOperator, value) as T;
 }
 
 function applyColumnFilter<T extends ProductListQueryBuilder>(
@@ -158,7 +256,9 @@ function applyColumnFilter<T extends ProductListQueryBuilder>(
   column: string,
   filter: ParsedFieldFilter,
 ): T {
-  return query.where((eb: any) => buildColumnFilterExpression(eb, column, filter)) as T;
+  return query.where((eb: any) =>
+    buildColumnFilterExpression(eb, column, filter),
+  ) as T;
 }
 
 function buildProductFilterExpression(
@@ -166,14 +266,14 @@ function buildProductFilterExpression(
   filter: ParsedFieldFilter,
   ctx: ProductQueryTranslatorContext,
 ) {
-  if (!isProductFilterableField(filter.field)) {
+  const definition = getProductFilterDefinition(filter.field);
+  if (!definition) {
     throw new BadRequestException(`Unsupported filter field "${filter.field}".`);
   }
 
-  const config = PRODUCT_QUERY_CONFIG.filterable[filter.field];
-
-  if (config.kind === 'purchasable') {
-    if (filter.operator !== 'eq' || filter.value !== true) {
+  if (definition.kind === 'purchasable') {
+    assertExpectedOperator(filter, definition.operator ?? 'eq');
+    if (filter.value !== true) {
       throw new BadRequestException('purchasable filter only supports eq=true.');
     }
     return eb.and([
@@ -190,26 +290,20 @@ function buildProductFilterExpression(
     ]);
   }
 
-  if (config.kind === 'effectivePriceMin' || config.kind === 'effectivePriceMax') {
-    const operator = config.kind === 'effectivePriceMin' ? 'gte' : 'lte';
-    if (filter.operator !== operator) {
-      throw new BadRequestException(
-        `${filter.field} filter only supports operator "${operator}".`,
-      );
-    }
+  if (
+    definition.kind === 'effectivePriceMin' ||
+    definition.kind === 'effectivePriceMax'
+  ) {
+    assertExpectedOperator(filter, definition.operator!);
     const value = Number(filter.value);
     if (!Number.isFinite(value)) {
       throw new BadRequestException(`${filter.field} must be a number.`);
     }
-    const sqlOperator = config.kind === 'effectivePriceMin' ? '>=' : '<=';
-    return eb(minEffectivePriceExpr(ctx), sqlOperator, value);
+    const sqlOperator = definition.kind === 'effectivePriceMin' ? '>=' : '<=';
+    return eb(PRODUCT_MIN_PRICE_COLUMN, sqlOperator, value);
   }
 
-  if (config.kind === 'column') {
-    return buildColumnFilterExpression(eb, config.column, filter);
-  }
-
-  throw new BadRequestException(`Unsupported filter field "${filter.field}".`);
+  return buildColumnFilterExpression(eb, definition.column!, filter);
 }
 
 function buildColumnFilterExpression(
@@ -217,31 +311,23 @@ function buildColumnFilterExpression(
   column: string,
   filter: ParsedFieldFilter,
 ) {
-  switch (filter.operator) {
-    case 'eq':
-      return eb(column, '=', filter.value);
-    case 'ne':
-      return eb(column, '!=', filter.value);
-    case 'gt':
-      return eb(column, '>', filter.value);
-    case 'gte':
-      return eb(column, '>=', filter.value);
-    case 'lt':
-      return eb(column, '<', filter.value);
-    case 'lte':
-      return eb(column, '<=', filter.value);
-    case 'contains':
-      return eb(column, 'ilike', `%${filter.value}%`);
-    case 'startsWith':
-      return eb(column, 'ilike', `${filter.value}%`);
-    case 'endsWith':
-      return eb(column, 'ilike', `%${filter.value}`);
-    case 'in':
-      return eb(column, 'in', normalizeArrayValue(filter.value, filter.operator));
-    case 'notIn':
-      return eb(column, 'not in', normalizeArrayValue(filter.value, filter.operator));
-    default:
-      throw new BadRequestException(`Unsupported filter operator "${filter.operator as FilterOperator}".`);
+  const applyOperator = COLUMN_OPERATORS[filter.operator];
+  if (!applyOperator) {
+    throw new BadRequestException(
+      `Unsupported filter operator "${filter.operator as FilterOperator}".`,
+    );
+  }
+  return applyOperator(eb, column, filter.value);
+}
+
+function assertExpectedOperator(
+  filter: ParsedFieldFilter,
+  expected: FilterOperator,
+): void {
+  if (filter.operator !== expected) {
+    throw new BadRequestException(
+      `${filter.field} filter only supports operator "${expected}".`,
+    );
   }
 }
 
@@ -255,33 +341,22 @@ function normalizeArrayValue(value: unknown, operator: FilterOperator): unknown[
 
 function applyProductOrderBy<T extends ProductListQueryBuilder>(
   query: T,
-  orderBy: ParsedOrderBy,
+  orderBy: ParsedOrderBy | null,
   ctx: ProductQueryTranslatorContext,
 ): T {
-  if (orderBy.field === 'selling_price') {
-    const priceColumn = ctx.discountsEnabled
-      ? variantFinalPriceSql('pv')
-      : sql<number>`CAST(${sql.ref('pv.selling_price')} AS numeric)`;
+  const resolved = orderBy ?? {
+    field: PRODUCT_QUERY_CONFIG.defaultSort.dbColumn,
+    direction: PRODUCT_QUERY_CONFIG.defaultSort.direction,
+  };
 
-    return query.orderBy(
-      sql`(SELECT MIN(${priceColumn}) FROM product_variants pv WHERE pv.product_id = p.id AND pv.tenant_id = ${sql.lit(ctx.tenantId)})`,
-      orderBy.direction,
-    ) as T;
+  const definition = getProductSortDefinitionByColumn(resolved.field);
+  if (!definition) {
+    throw new BadRequestException(`Unsupported sort field "${resolved.field}".`);
   }
 
-  return query.orderBy(`p.${orderBy.field}`, orderBy.direction) as T;
-}
+  if (definition.kind === 'effectivePrice') {
+    return query.orderBy(PRODUCT_MIN_PRICE_COLUMN, resolved.direction) as T;
+  }
 
-function minEffectivePriceExpr(ctx: ProductQueryTranslatorContext) {
-  const priceColumn = ctx.discountsEnabled
-    ? variantFinalPriceSql('pv_fp')
-    : sql<number>`CAST(${sql.ref('pv_fp.selling_price')} AS numeric)`;
-
-  return sql<number>`(
-    SELECT MIN(${priceColumn})
-    FROM product_variants pv_fp
-    WHERE pv_fp.product_id = p.id
-      AND pv_fp.tenant_id = ${sql.lit(ctx.tenantId)}
-      AND pv_fp.is_active = true
-  )`;
+  return query.orderBy(`p.${definition.dbColumn}`, resolved.direction) as T;
 }

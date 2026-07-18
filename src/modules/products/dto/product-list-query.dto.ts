@@ -66,12 +66,7 @@ export class ProductListQueryDto extends ListQueryDto {
 /** @deprecated Use ProductListQueryDto */
 export class ProductFilterDto extends ProductListQueryDto {}
 
-export const PRODUCT_SORT_FIELDS = [
-  'name',
-  'created_at',
-  'updated_at',
-  'slug',
-  'selling_price',
-] as const;
-
-export const PRODUCT_SEARCH_COLUMNS = ['p.name', 'p.slug', 'p.description'] as const;
+export {
+  PRODUCT_SORT_FIELDS,
+  PRODUCT_SEARCH_COLUMNS,
+} from '../constants/product-query.config';

@@ -107,6 +107,11 @@
       "**/*.(t|j)s"
     ],
     "coverageDirectory": "../coverage",
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "moduleNameMapper": {
+      "^@Common/(.*)$": "<rootDir>/common/$1",
+      "^@DataAccess/(.*)$": "<rootDir>/data-access/$1",
+      "^@Decorators/(.*)$": "<rootDir>/common/decorators/$1"
+    }
   }
 }

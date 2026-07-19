@@ -20,14 +20,12 @@ export const CATEGORY_QUERY_CONFIG = {
     display_order: { dbColumn: 'display_order', kind: 'column' },
   },
   filterable: {},
-  legacyParams: {},
   searchable: ['name', 'slug', 'description'] as const,
   defaultSort: { dbColumn: 'display_order', direction: 'asc' as SortDirection },
   lifecycle: { supportsInactive: true as const },
 } as const satisfies {
   sortable: Record<string, CategorySortDefinition>;
   filterable: Record<string, never>;
-  legacyParams: Record<string, never>;
   searchable: readonly string[];
   defaultSort: { dbColumn: string; direction: SortDirection };
   lifecycle: { supportsInactive: boolean };
@@ -35,7 +33,6 @@ export const CATEGORY_QUERY_CONFIG = {
 
 export type CategorySortableInput = keyof typeof CATEGORY_QUERY_CONFIG.sortable;
 
-/** Legacy snake_case sort fields accepted by GET /categories. */
 export const CATEGORY_SORT_FIELDS = [
   ...new Set(
     Object.values(CATEGORY_QUERY_CONFIG.sortable).map((entry) => entry.dbColumn),

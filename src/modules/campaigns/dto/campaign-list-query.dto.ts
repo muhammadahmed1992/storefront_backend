@@ -1,11 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString } from 'class-validator';
+import { IsIn, IsOptional } from 'class-validator';
 import { ListQueryDto } from '@Common/query/list-query.dto';
 import {
   CATALOG_LIFECYCLE_STATUSES,
   CatalogLifecycleStatus,
 } from '@Common/utils/catalog-lifecycle';
-import { CAMPAIGN_TARGET_TYPES, CampaignTargetType } from './campaign.dto';
 
 export class CampaignListQueryDto extends ListQueryDto {
   @ApiPropertyOptional({
@@ -15,12 +14,6 @@ export class CampaignListQueryDto extends ListQueryDto {
   @IsOptional()
   @IsIn(CATALOG_LIFECYCLE_STATUSES)
   status?: CatalogLifecycleStatus;
-
-  @ApiPropertyOptional({ enum: CAMPAIGN_TARGET_TYPES })
-  @IsOptional()
-  @IsString()
-  @IsIn([...CAMPAIGN_TARGET_TYPES])
-  targetType?: CampaignTargetType;
 }
 
 export {

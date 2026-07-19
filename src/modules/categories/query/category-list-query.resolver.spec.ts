@@ -1,15 +1,18 @@
 import { BadRequestException } from '@nestjs/common';
+import { parseQueryRecord } from '@Common/query/parse-query.util';
 import { resolveCategoryListQuery } from './category-list-query.resolver';
 
 describe('resolveCategoryListQuery', () => {
-  it('maps legacy pagination and search', () => {
-    const context = resolveCategoryListQuery({
-      page: 2,
-      limit: 24,
-      search: ' dairy ',
-      sort: 'name',
-      order: 'asc',
-    });
+  it('maps ParsedQuery pagination and search', () => {
+    const context = resolveCategoryListQuery(
+      { search: ' dairy ' },
+      parseQueryRecord({
+        page: '2',
+        pageSize: '24',
+        sortBy: 'name',
+        sortDir: 'asc',
+      }),
+    );
 
     expect(context.search).toBe('dairy');
     expect(context.parsedQuery.page).toBe(2);
@@ -19,7 +22,7 @@ describe('resolveCategoryListQuery', () => {
   });
 
   it('defaults to display_order asc', () => {
-    const context = resolveCategoryListQuery({});
+    const context = resolveCategoryListQuery({}, parseQueryRecord({}));
     expect(context.parsedQuery.orderBy).toEqual({
       field: 'display_order',
       direction: 'asc',
@@ -27,8 +30,8 @@ describe('resolveCategoryListQuery', () => {
   });
 
   it('rejects invalid sort fields', () => {
-    expect(() => resolveCategoryListQuery({ sort: 'abc' })).toThrow(
-      BadRequestException,
-    );
+    expect(() =>
+      resolveCategoryListQuery({}, parseQueryRecord({ sortBy: 'abc' })),
+    ).toThrow(BadRequestException);
   });
 });

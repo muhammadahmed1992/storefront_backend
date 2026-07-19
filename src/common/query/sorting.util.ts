@@ -6,20 +6,20 @@ export interface ResolvedSort {
 }
 
 export function resolveSort(
-  requestedField: string | undefined,
-  requestedOrder: SortOrder | undefined,
+  sortBy: string | undefined,
+  sortDir: SortOrder | undefined,
   allowedFields: readonly string[],
   defaultField: string,
   defaultOrder: SortOrder = 'desc',
 ): ResolvedSort {
   const field =
-    requestedField && allowedFields.includes(requestedField)
-      ? requestedField
+    sortBy && allowedFields.includes(sortBy)
+      ? sortBy
       : defaultField;
 
   const order: SortOrder =
-    requestedOrder === 'asc' || requestedOrder === 'desc'
-      ? requestedOrder
+    sortDir === 'asc' || sortDir === 'desc'
+      ? sortDir
       : defaultOrder;
 
   return { field, order };

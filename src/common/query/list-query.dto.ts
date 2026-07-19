@@ -3,8 +3,13 @@ import { Transform, Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export const DEFAULT_PAGE = 1;
-export const DEFAULT_LIMIT = 20;
-export const MAX_LIMIT = 100;
+export const DEFAULT_PAGE_SIZE = 20;
+export const MAX_PAGE_SIZE = 100;
+
+/** @deprecated Use DEFAULT_PAGE_SIZE */
+export const DEFAULT_LIMIT = DEFAULT_PAGE_SIZE;
+/** @deprecated Use MAX_PAGE_SIZE */
+export const MAX_LIMIT = MAX_PAGE_SIZE;
 
 export const SORT_ORDERS = ['asc', 'desc'] as const;
 export type SortOrder = (typeof SORT_ORDERS)[number];
@@ -21,23 +26,23 @@ export class ListQueryDto {
   @Min(1)
   page?: number;
 
-  @ApiPropertyOptional({ default: DEFAULT_LIMIT, minimum: 1, maximum: MAX_LIMIT })
+  @ApiPropertyOptional({ default: DEFAULT_PAGE_SIZE, minimum: 1, maximum: MAX_PAGE_SIZE })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(MAX_LIMIT)
-  limit?: number;
+  @Max(MAX_PAGE_SIZE)
+  pageSize?: number;
 
   @ApiPropertyOptional({ description: 'Sort field (module-specific whitelist)' })
   @IsOptional()
   @IsString()
-  sort?: string;
+  sortBy?: string;
 
   @ApiPropertyOptional({ enum: SORT_ORDERS, default: 'desc' })
   @IsOptional()
   @IsIn(SORT_ORDERS)
-  order?: SortOrder;
+  sortDir?: SortOrder;
 
   @ApiPropertyOptional({ description: 'Case-insensitive search term' })
   @IsOptional()

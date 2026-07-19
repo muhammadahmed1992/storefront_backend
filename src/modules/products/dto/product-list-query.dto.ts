@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional } from 'class-validator';
 import { ListQueryDto } from '@Common/query/list-query.dto';
 import {
   CATALOG_LIFECYCLE_STATUSES,
@@ -8,28 +8,6 @@ import {
 } from '@Common/utils/catalog-lifecycle';
 
 export class ProductListQueryDto extends ListQueryDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  categoryId?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  brandId?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @Type(() => Number)
-  minPrice?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @Type(() => Number)
-  maxPrice?: number;
-
   @ApiPropertyOptional()
   @IsOptional()
   @Type(() => Boolean)
@@ -53,14 +31,6 @@ export class ProductListQueryDto extends ListQueryDto {
   @Type(() => Boolean)
   @IsBoolean()
   purchasable?: boolean;
-
-  /** @deprecated Use limit */
-  @ApiPropertyOptional({ deprecated: true })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  pageSize?: number;
 }
 
 /** @deprecated Use ProductListQueryDto */

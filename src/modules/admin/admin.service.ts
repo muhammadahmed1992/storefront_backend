@@ -66,10 +66,10 @@ export class AdminService {
 
   async getAllTenants(query: TenantListQueryDto) {
     const status = parseTenantLifecycleFilter(query.status);
-    const { page, limit, offset } = normalizePagination(query.page, query.limit);
+    const { page, limit, offset } = normalizePagination(query.page, query.pageSize);
     const sort = resolveSort(
-      query.sort,
-      query.order,
+      query.sortBy,
+      query.sortDir,
       TENANT_SORT_FIELDS,
       'created_at',
       'desc',

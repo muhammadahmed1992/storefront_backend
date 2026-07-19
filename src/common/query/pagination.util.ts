@@ -1,4 +1,4 @@
-import { DEFAULT_LIMIT, DEFAULT_PAGE, MAX_LIMIT } from './list-query.dto';
+import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './list-query.dto';
 
 export interface PaginationParams {
   page: number;
@@ -15,14 +15,10 @@ export interface PaginationMeta {
   hasPrevious: boolean;
 }
 
-export function normalizePagination(
-  page?: number,
-  limit?: number,
-  legacyPageSize?: number,
-): PaginationParams {
+export function normalizePagination(page?: number, pageSize?: number): PaginationParams {
   const resolvedPage = page && page > 0 ? page : DEFAULT_PAGE;
-  const rawLimit = limit ?? legacyPageSize ?? DEFAULT_LIMIT;
-  const resolvedLimit = Math.min(MAX_LIMIT, Math.max(1, rawLimit));
+  const rawPageSize = pageSize ?? DEFAULT_PAGE_SIZE;
+  const resolvedLimit = Math.min(MAX_PAGE_SIZE, Math.max(1, rawPageSize));
   const offset = (resolvedPage - 1) * resolvedLimit;
 
   return {

@@ -28,9 +28,6 @@ export const CAMPAIGN_QUERY_CONFIG = {
   filterable: {
     targetType: { kind: 'column', column: 'mc.target_type', operator: 'eq' },
   },
-  legacyParams: {
-    targetType: { field: 'targetType', operator: 'eq' },
-  },
   searchable: ['title', 'description', 'code'] as const,
   adminDefaultSort: { dbColumn: 'created_at', direction: 'desc' as SortDirection },
   storefrontDefaultSort: { dbColumn: 'valid_from', direction: 'desc' as SortDirection },
@@ -38,13 +35,6 @@ export const CAMPAIGN_QUERY_CONFIG = {
 } as const satisfies {
   sortable: Record<string, CampaignSortDefinition>;
   filterable: Record<string, CampaignFilterDefinition>;
-  legacyParams: Record<
-    string,
-    {
-      field: string;
-      operator: FilterOperator;
-    }
-  >;
   searchable: readonly string[];
   adminDefaultSort: { dbColumn: string; direction: SortDirection };
   storefrontDefaultSort: { dbColumn: string; direction: SortDirection };
@@ -55,7 +45,6 @@ export type CampaignSortableInput = keyof typeof CAMPAIGN_QUERY_CONFIG.sortable;
 export type CampaignFilterableField = keyof typeof CAMPAIGN_QUERY_CONFIG.filterable;
 export type CampaignListMode = 'admin' | 'storefront';
 
-/** Legacy snake_case sort fields accepted by campaign list endpoints. */
 export const CAMPAIGN_SORT_FIELDS = [
   ...new Set(
     Object.values(CAMPAIGN_QUERY_CONFIG.sortable).map((entry) => entry.dbColumn),
@@ -66,10 +55,6 @@ export const CAMPAIGN_SORT_FIELDS = [
 
 export const CAMPAIGN_SEARCH_COLUMNS = CAMPAIGN_QUERY_CONFIG.searchable.map(
   (field) => `mc.${field}` as const,
-);
-
-export const CAMPAIGN_LEGACY_FILTER_FIELDS = new Set<string>(
-  Object.values(CAMPAIGN_QUERY_CONFIG.legacyParams).map((entry) => entry.field),
 );
 
 export function isCampaignSortableField(field: string): field is CampaignSortableInput {

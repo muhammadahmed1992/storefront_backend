@@ -40,29 +40,12 @@ export const PRODUCT_QUERY_CONFIG = {
     slug: { kind: 'column', column: 'p.slug' },
     isActive: { kind: 'column', column: 'p.is_active' },
   },
-  legacyParams: {
-    categoryId: { field: 'categoryId', operator: 'eq', positiveInt: true },
-    brandId: { field: 'brandId', operator: 'eq', positiveInt: true },
-    minPrice: { field: 'minPrice', operator: 'gte' },
-    maxPrice: { field: 'maxPrice', operator: 'lte' },
-    purchasable: { field: 'purchasable', operator: 'eq', truthy: true, value: true },
-  },
   searchable: ['name', 'slug', 'description'] as const,
   defaultSort: { dbColumn: 'created_at', direction: 'desc' as SortDirection },
   lifecycle: { tableOrAlias: 'p' as const },
 } as const satisfies {
   sortable: Record<string, ProductSortDefinition>;
   filterable: Record<string, ProductFilterDefinition>;
-  legacyParams: Record<
-    string,
-    {
-      field: string;
-      operator: FilterOperator;
-      positiveInt?: boolean;
-      truthy?: boolean;
-      value?: boolean;
-    }
-  >;
   searchable: readonly string[];
   defaultSort: { dbColumn: string; direction: SortDirection };
   lifecycle: { tableOrAlias: string };
@@ -82,10 +65,6 @@ export const PRODUCT_SORT_FIELDS = [
 
 export const PRODUCT_SEARCH_COLUMNS = PRODUCT_QUERY_CONFIG.searchable.map(
   (field) => `p.${field}` as const,
-);
-
-export const PRODUCT_LEGACY_FILTER_FIELDS = new Set<string>(
-  Object.values(PRODUCT_QUERY_CONFIG.legacyParams).map((entry) => entry.field),
 );
 
 export function isProductSortableField(field: string): field is ProductSortableInput {

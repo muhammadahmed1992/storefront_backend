@@ -16,14 +16,12 @@ export const BRAND_QUERY_CONFIG = {
     created_at: { dbColumn: 'created_at', kind: 'column' },
   },
   filterable: {},
-  legacyParams: {},
   searchable: ['name', 'slug', 'description'] as const,
   defaultSort: { dbColumn: 'name', direction: 'asc' as SortDirection },
   lifecycle: { supportsInactive: false as const },
 } as const satisfies {
   sortable: Record<string, BrandSortDefinition>;
   filterable: Record<string, never>;
-  legacyParams: Record<string, never>;
   searchable: readonly string[];
   defaultSort: { dbColumn: string; direction: SortDirection };
   lifecycle: { supportsInactive: boolean };
@@ -31,7 +29,6 @@ export const BRAND_QUERY_CONFIG = {
 
 export type BrandSortableInput = keyof typeof BRAND_QUERY_CONFIG.sortable;
 
-/** Legacy snake_case sort fields accepted by GET /brands. */
 export const BRAND_SORT_FIELDS = [
   ...new Set(
     Object.values(BRAND_QUERY_CONFIG.sortable).map((entry) => entry.dbColumn),

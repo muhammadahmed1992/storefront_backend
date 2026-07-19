@@ -1,4 +1,2 @@
-import { ListQueryDto } from '@Common/query/list-query.dto';
-
-/** Pagination-only list query for GET /orders (sort/search/filters are ignored). */
-export class OrderListQueryDto extends ListQueryDto {}
+/** No query DTO fields — GET /orders uses ParsedQuery for pagination; sort is fixed. */
+export class OrderListQueryDto {}

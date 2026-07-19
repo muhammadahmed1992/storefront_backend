@@ -41,7 +41,18 @@ export interface ParsedQuery {
   pageSize: number;
   where: ParsedWhereClause;
   orderBy: ParsedOrderBy | null;
+  search?: string;
 }
+
+/** Query keys owned by ParseQueryPipe — never validated on list DTOs. */
+export const PARSED_QUERY_PARAM_KEYS = [
+  'page',
+  'pageSize',
+  'sortBy',
+  'sortDir',
+  'filter',
+  'search',
+] as const;
 
 export const PARSED_QUERY_REQUEST_KEY = 'parsedQuery';
 

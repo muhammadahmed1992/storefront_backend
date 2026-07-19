@@ -18,6 +18,7 @@ function trimSearch({ value }: { value: unknown }) {
   return typeof value === 'string' ? value.trim() : value;
 }
 
+/** Pagination/sort/search for endpoints that do not use the ParsedQuery pipe (e.g. admin tenants). */
 export class ListQueryDto {
   @ApiPropertyOptional({ default: DEFAULT_PAGE, minimum: 1 })
   @IsOptional()

@@ -7,6 +7,8 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { CorsOriginValidator } from './common/services/cors-origin.validator';
 import { ValidationPipe, Logger } from '@nestjs/common';
+import { StripParsedQueryPipe } from './common/pipes/parse-query.pipe';
+import { parseQueryMiddleware } from './common/middleware/parse-query.middleware';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 
@@ -18,10 +20,16 @@ async function bootstrap() {
       logger: ['error', 'warn', 'log', 'debug', 'verbose'],
     });
 
+    // Nested filter[...] query params (ParsedQuery contract) require the extended parser.
+    app.set('query parser', 'extended');
+
     const corsOriginValidator = app.get(CorsOriginValidator);
 
     // 1. Cookie parser for JWT refresh tokens
     app.use(cookieParser());
+
+    // Parse ParsedQuery (page, pageSize, filter, sort, search) before Nest validation.
+    app.use(parseQueryMiddleware);
 
     // 1b. Serve uploaded files (matches legacy /uploads/* paths)
     app.useStaticAssets(join(process.cwd(), 'wwwroot'), {
@@ -120,8 +128,9 @@ async function bootstrap() {
     // 7. Error handling filter
     app.useGlobalFilters(new HttpExceptionFilter());
 
-    // 8. Strict validation pipes for incoming DTO validations
+    // 8. Strip ParsedQuery keys before strict DTO validation.
     app.useGlobalPipes(
+      new StripParsedQueryPipe(),
       new ValidationPipe({
         whitelist: true,
         transform: true,

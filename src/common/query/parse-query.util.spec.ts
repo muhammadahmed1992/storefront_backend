@@ -1,5 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { parseQueryRecord } from './parse-query.util';
+import {
+  normalizeQueryRecord,
+  parseQueryRecord,
+  stripParsedQueryParams,
+} from './parse-query.util';
 
 describe('parseQueryRecord', () => {
   it('applies pagination defaults', () => {
@@ -88,5 +92,54 @@ describe('parseQueryRecord', () => {
     expect(() =>
       parseQueryRecord({ filter: { name: { like: 'milk' } } }),
     ).toThrow(BadRequestException);
+  });
+
+  it('parses flat bracket filter keys from axios-style query strings', () => {
+    const parsed = parseQueryRecord({
+      page: '1',
+      pageSize: '12',
+      sortBy: 'created_at',
+      sortDir: 'desc',
+      'filter[brandId][eq]': '17',
+      status: 'active',
+    });
+
+    expect(parsed.page).toBe(1);
+    expect(parsed.pageSize).toBe(12);
+    expect(parsed.where.and).toContainEqual({
+      field: 'brandId',
+      operator: 'eq',
+      value: 17,
+    });
+  });
+
+  it('strips ParsedQuery keys for DTO validation', () => {
+    expect(
+      stripParsedQueryParams({
+        page: '1',
+        pageSize: '12',
+        sortBy: 'created_at',
+        sortDir: 'desc',
+        'filter[brandId][eq]': '17',
+        search: 'milk',
+        status: 'active',
+        purchasable: 'true',
+      }),
+    ).toEqual({
+      status: 'active',
+      purchasable: 'true',
+    });
+  });
+
+  it('normalizes bracket filter keys into nested filter object', () => {
+    expect(
+      normalizeQueryRecord({
+        'filter[brandId][eq]': '17',
+        page: '1',
+      }),
+    ).toEqual({
+      page: '1',
+      filter: { brandId: { eq: '17' } },
+    });
   });
 });

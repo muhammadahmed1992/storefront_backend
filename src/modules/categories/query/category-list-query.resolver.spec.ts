@@ -5,12 +5,13 @@ import { resolveCategoryListQuery } from './category-list-query.resolver';
 describe('resolveCategoryListQuery', () => {
   it('maps ParsedQuery pagination and search', () => {
     const context = resolveCategoryListQuery(
-      { search: ' dairy ' },
+      {},
       parseQueryRecord({
         page: '2',
         pageSize: '24',
         sortBy: 'name',
         sortDir: 'asc',
+        search: ' dairy ',
       }),
     );
 

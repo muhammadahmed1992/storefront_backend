@@ -1,13 +1,13 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional } from 'class-validator';
-import { ListQueryDto } from '@Common/query/list-query.dto';
 import {
   CATALOG_LIFECYCLE_STATUSES,
   CatalogLifecycleStatus,
 } from '@Common/utils/catalog-lifecycle';
 
-export class ProductListQueryDto extends ListQueryDto {
+/** Business-only query params for GET /products. Pagination/sort/filter live in ParsedQuery. */
+export class ProductListQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
   @Type(() => Boolean)

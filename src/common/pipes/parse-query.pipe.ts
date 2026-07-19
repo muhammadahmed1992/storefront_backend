@@ -1,39 +1,24 @@
-import {
-  ArgumentMetadata,
-  Inject,
-  Injectable,
-  PipeTransform,
-  Scope,
-} from '@nestjs/common';
-import { REQUEST } from '@nestjs/core';
+import { ArgumentMetadata, Injectable, PipeTransform } from '@nestjs/common';
 import { Request } from 'express';
-import { emptyParsedQuery, parseQueryRecord } from '@Common/query/parse-query.util';
+import { emptyParsedQuery, stripParsedQueryParams } from '@Common/query/parse-query.util';
 import {
   PARSED_QUERY_REQUEST_KEY,
   ParsedQuery,
 } from '@Common/query/parsed-query.types';
 
-type RequestWithParsedQuery = Request & {
-  [PARSED_QUERY_REQUEST_KEY]?: ParsedQuery;
-};
-
-@Injectable({ scope: Scope.REQUEST })
-export class ParseQueryPipe implements PipeTransform {
-  constructor(@Inject(REQUEST) private readonly request: RequestWithParsedQuery) {}
-
+/** Strips ParsedQuery-owned keys so ValidationPipe validates business DTO fields only. */
+@Injectable()
+export class StripParsedQueryPipe implements PipeTransform {
   transform(value: unknown, metadata: ArgumentMetadata) {
     if (metadata.type !== 'query' || metadata.data !== undefined) {
       return value;
     }
 
-    if (!this.request[PARSED_QUERY_REQUEST_KEY]) {
-      const source = isPlainQueryObject(value) ? value : this.request.query;
-      this.request[PARSED_QUERY_REQUEST_KEY] = parseQueryRecord(
-        source as Record<string, unknown>,
-      );
+    if (!isPlainQueryObject(value)) {
+      return value;
     }
 
-    return value;
+    return stripParsedQueryParams(value);
   }
 }
 
@@ -42,6 +27,11 @@ function isPlainQueryObject(value: unknown): value is Record<string, unknown> {
 }
 
 export function getParsedQueryFromRequest(request: Request): ParsedQuery {
-  const parsed = (request as RequestWithParsedQuery)[PARSED_QUERY_REQUEST_KEY];
+  const parsed = (request as Request & {
+    [PARSED_QUERY_REQUEST_KEY]?: ParsedQuery;
+  })[PARSED_QUERY_REQUEST_KEY];
   return parsed ?? emptyParsedQuery();
 }
+
+/** @deprecated Use StripParsedQueryPipe — parsing happens in parseQueryMiddleware. */
+export const ParseQueryPipe = StripParsedQueryPipe;

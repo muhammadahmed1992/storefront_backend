@@ -1,12 +1,12 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional } from 'class-validator';
-import { ListQueryDto } from '@Common/query/list-query.dto';
 import {
   CATALOG_LIFECYCLE_STATUSES,
   CatalogLifecycleStatus,
 } from '@Common/utils/catalog-lifecycle';
 
-export class BrandListQueryDto extends ListQueryDto {
+/** Business-only query params for GET /brands. Pagination/sort/filter live in ParsedQuery. */
+export class BrandListQueryDto {
   @ApiPropertyOptional({
     enum: CATALOG_LIFECYCLE_STATUSES,
     default: 'active',

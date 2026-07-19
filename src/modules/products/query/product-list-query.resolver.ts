@@ -2,7 +2,6 @@ import {
   ParsedFieldFilter,
   ParsedQuery,
 } from '@Common/query/parsed-query.types';
-import { normalizeSearchTerm } from '@Common/query/search.util';
 import {
   CatalogLifecycleStatus,
   parseCatalogLifecycleFilter,
@@ -33,7 +32,7 @@ export function resolveProductListQuery(
 ): ProductListQueryContext {
   const { page, pageSize, offset } = resolveListPagination(pipeParsed);
   const lifecycleStatus = resolveLifecycleStatus(dto);
-  const search = normalizeSearchTerm(dto.search);
+  const search = pipeParsed?.search;
 
   const dtoFilters = buildProductDtoFilters(dto);
   const pipeFilters = pipeParsed?.where.and ?? [];

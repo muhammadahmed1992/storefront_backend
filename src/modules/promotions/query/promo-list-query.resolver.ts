@@ -3,7 +3,6 @@ import {
   ParsedFieldFilter,
   ParsedQuery,
 } from '@Common/query/parsed-query.types';
-import { normalizeSearchTerm } from '@Common/query/search.util';
 import {
   CatalogLifecycleStatus,
   parseCatalogLifecycleFilter,
@@ -33,7 +32,7 @@ export function resolvePromoListQuery(
 ): PromoListQueryContext {
   const { page, pageSize, offset } = resolveListPagination(pipeParsed);
   const lifecycleStatus = parseCatalogLifecycleFilter(dto.status);
-  const search = normalizeSearchTerm(dto.search);
+  const search = pipeParsed?.search;
 
   assertNoFilters(pipeParsed?.where.and ?? []);
   assertNoFilters((pipeParsed?.where.or ?? []).flat());

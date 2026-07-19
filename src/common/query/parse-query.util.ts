@@ -5,6 +5,7 @@ import {
   FILTER_OPERATORS,
   FilterOperator,
   MAX_PARSED_PAGE_SIZE,
+  PARSED_QUERY_PARAM_KEYS,
   ParsedFieldFilter,
   ParsedOrderBy,
   ParsedQuery,
@@ -12,6 +13,7 @@ import {
   SORT_DIRECTIONS,
   SortDirection,
 } from './parsed-query.types';
+import { normalizeSearchTerm } from './search.util';
 
 const OPERATOR_SET = new Set<string>(FILTER_OPERATORS);
 const RESERVED_ROOT_KEYS = new Set([
@@ -207,14 +209,72 @@ function parseOrderBy(sortBy: unknown, sortDir: unknown): ParsedOrderBy | null {
   return { field, direction: parseSortDir(sortDir) };
 }
 
+/** Whether a query key belongs to the ParsedQuery contract (not list DTOs). */
+export function isParsedQueryParamKey(key: string): boolean {
+  if ((PARSED_QUERY_PARAM_KEYS as readonly string[]).includes(key)) {
+    return true;
+  }
+  return key.startsWith('filter[');
+}
+
+/**
+ * Coalesce flat bracket keys (filter[field][op]) into a nested filter object.
+ * Needed when Express uses the simple query parser instead of "extended".
+ */
+export function normalizeQueryRecord(raw: Record<string, unknown>): Record<string, unknown> {
+  const hasBracketFilterKeys = Object.keys(raw).some((key) => key.startsWith('filter['));
+  if (!hasBracketFilterKeys) {
+    return raw;
+  }
+
+  const normalized: Record<string, unknown> = { ...raw };
+  const filter: Record<string, unknown> = isPlainObject(normalized.filter)
+    ? { ...(normalized.filter as Record<string, unknown>) }
+    : {};
+
+  const bracketRe = /^filter\[([^\]]+)\]\[([^\]]+)\]$/;
+  for (const [key, value] of Object.entries(raw)) {
+    const match = key.match(bracketRe);
+    if (!match) continue;
+
+    const [, field, operator] = match;
+    if (!isPlainObject(filter[field])) {
+      filter[field] = {};
+    }
+    (filter[field] as Record<string, unknown>)[operator] = value;
+    delete normalized[key];
+  }
+
+  if (Object.keys(filter).length > 0) {
+    normalized.filter = filter;
+  }
+
+  return normalized;
+}
+
+/** Remove ParsedQuery-owned keys so ValidationPipe validates business DTO fields only. */
+export function stripParsedQueryParams(query: Record<string, unknown>): Record<string, unknown> {
+  const stripped: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(query)) {
+    if (!isParsedQueryParamKey(key)) {
+      stripped[key] = value;
+    }
+  }
+  return stripped;
+}
+
 /** Parses raw Express query object into a generic ParsedQuery structure. */
 export function parseQueryRecord(query: Record<string, unknown>): ParsedQuery {
-  const page = parsePage(query.page);
-  const pageSize = parsePageSize(query.pageSize);
-  const orderBy = parseOrderBy(query.sortBy, query.sortDir);
-  const where = parseFilterRoot(query.filter);
+  const normalized = normalizeQueryRecord(query);
+  const page = parsePage(normalized.page);
+  const pageSize = parsePageSize(normalized.pageSize);
+  const orderBy = parseOrderBy(normalized.sortBy, normalized.sortDir);
+  const where = parseFilterRoot(normalized.filter);
+  const search = normalizeSearchTerm(
+    typeof normalized.search === 'string' ? normalized.search : undefined,
+  );
 
-  return { page, pageSize, where, orderBy };
+  return { page, pageSize, where, orderBy, search };
 }
 
 export function emptyParsedQuery(): ParsedQuery {
@@ -223,5 +283,6 @@ export function emptyParsedQuery(): ParsedQuery {
     pageSize: DEFAULT_PARSED_PAGE_SIZE,
     where: { and: [], or: [] },
     orderBy: null,
+    search: undefined,
   };
 }

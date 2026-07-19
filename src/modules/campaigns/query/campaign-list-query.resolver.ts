@@ -1,5 +1,4 @@
 import { ParsedQuery } from '@Common/query/parsed-query.types';
-import { normalizeSearchTerm } from '@Common/query/search.util';
 import {
   CatalogLifecycleStatus,
   parseCatalogLifecycleFilter,
@@ -32,7 +31,7 @@ export function resolveCampaignListQuery(
   pipeParsed?: ParsedQuery,
 ): CampaignListQueryContext {
   const { page, pageSize, offset } = resolveListPagination(pipeParsed);
-  const search = normalizeSearchTerm(dto.search);
+  const search = pipeParsed?.search;
   const lifecycleStatus =
     listMode === 'admin' ? parseCatalogLifecycleFilter(dto.status) : undefined;
 

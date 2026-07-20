@@ -87,6 +87,7 @@ function applyCampaignStorefrontLifecycle<T extends CampaignListQueryBuilder>(
   return query
     .where('mc.deleted_at', 'is', null)
     .where('mc.is_active', '=', true)
+    .where('mc.type', '=', 'campaign')
     .where((eb: any) =>
       eb.or([eb('mc.valid_from', 'is', null), eb('mc.valid_from', '<=', now)]),
     )

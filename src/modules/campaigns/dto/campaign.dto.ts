@@ -36,6 +36,21 @@ export class CreateCampaignDto {
   @IsString()
   description?: string;
 
+  @ApiPropertyOptional({ description: 'URL slug for storefront campaign pages' })
+  @IsOptional()
+  @IsString()
+  slug?: string;
+
+  @ApiPropertyOptional({ description: 'Hero/banner image relative path or URL' })
+  @IsOptional()
+  @IsString()
+  imageUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Display priority (higher shown first)' })
+  @IsOptional()
+  @IsNumber()
+  priority?: number;
+
   @ApiProperty({ enum: ['coupon', 'campaign', 'automatic_discount'] })
   @IsString()
   @IsIn(['coupon', 'campaign', 'automatic_discount'])
@@ -129,6 +144,21 @@ export class UpdateCampaignDto {
   @IsString()
   description?: string;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  slug?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  imageUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  priority?: number;
+
   @ApiPropertyOptional({ enum: ['percent', 'fixed_amount'] })
   @IsOptional()
   @IsString()
@@ -208,7 +238,10 @@ export class UpdateCampaignDto {
 export class CampaignResponseDto {
   id: number;
   title: string;
+  slug: string;
   description: string | null;
+  imageUrl: string | null;
+  priority: number;
   type: string;
   code: string | null;
   discountType: string;

@@ -1,11 +1,12 @@
-import { Controller, Get, Query } from '@nestjs/common';
-import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Query, Param } from '@nestjs/common';
+import { ApiHeader, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 import { AdminNavigationService } from '../admin/admin-navigation.service';
 import { CampaignsService } from '../campaigns/campaigns.service';
 import { CampaignListQueryDto } from '../campaigns/dto/campaign-list-query.dto';
+import { ProductListQueryDto } from '../products/dto/product-list-query.dto';
 import { ParsedQueryParam } from '@Common/decorators/parsed-query.decorator';
 import { ParsedQuery } from '@Common/query/parsed-query.types';
 
@@ -41,5 +42,27 @@ export class StorefrontController {
     @GetTenant() _tenant: TenantContext,
   ) {
     return this.campaignsService.findActiveForStorefront(query, parsedQuery);
+  }
+
+  @Get('campaigns/:slug')
+  @ApiOperation({ summary: 'Active campaign detail by slug' })
+  @ApiParam({ name: 'slug', type: String })
+  async getCampaignBySlug(
+    @Param('slug') slug: string,
+    @GetTenant() _tenant: TenantContext,
+  ) {
+    return this.campaignsService.findActiveBySlug(slug);
+  }
+
+  @Get('campaigns/:slug/products')
+  @ApiOperation({ summary: 'Products eligible for an active campaign' })
+  @ApiParam({ name: 'slug', type: String })
+  async getCampaignProducts(
+    @Param('slug') slug: string,
+    @Query() query: ProductListQueryDto,
+    @ParsedQueryParam() parsedQuery: ParsedQuery,
+    @GetTenant() _tenant: TenantContext,
+  ) {
+    return this.campaignsService.findProductsForCampaignSlug(slug, query, parsedQuery);
   }
 }

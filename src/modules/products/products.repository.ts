@@ -337,6 +337,113 @@ export class ProductsRepository extends BaseRepository {
     };
   }
 
+  async searchForCampaign(
+    context: ProductListExecutionContext,
+    scope: {
+      targetType: string;
+      categoryIds: number[];
+      brandIds: number[];
+      productIds: number[];
+      variantIds: number[];
+    },
+  ) {
+    const { parsedQuery } = context;
+
+    let filtered = applyProductListFilters(this.buildListBaseQuery(), context);
+    filtered = this.applyCampaignScope(filtered, scope);
+
+    const countRow = await filtered
+      .select((eb) => eb.fn.count<number>('p.id').distinct().as('total'))
+      .executeTakeFirst();
+    const total = Number(countRow?.total ?? 0);
+
+    const rows = await applyProductListOrderBy(filtered, context)
+      .select([
+        'p.id',
+        'p.name',
+        'p.slug',
+        'p.category_id',
+        'c.name as category_name',
+        'p.brand_id',
+        'b.name as brand_name',
+        'p.is_active',
+        'p.deleted_at',
+        'p.show_mrp',
+        'img.image_url as primary_image_url',
+        sql<number>`(
+          SELECT COUNT(*)::int FROM product_variants pv
+          WHERE pv.product_id = p.id AND pv.tenant_id = ${sql.lit(this.tenantId)}
+        )`.as('variant_count'),
+      ])
+      .limit(parsedQuery.pageSize)
+      .offset(context.offset)
+      .execute();
+
+    const productIds = rows.map((r) => r.id);
+    const variants =
+      productIds.length === 0
+        ? []
+        : await this.db
+            .selectFrom('product_variants')
+            .select(['id', 'product_id', 'sku', 'selling_price', 'discount_percent', 'stock_quantity', 'is_active'])
+            .where('product_id', 'in', productIds)
+            .where('tenant_id', '=', this.tenantId)
+            .execute();
+
+    return {
+      rows,
+      variants,
+      pagination: buildPaginationMeta(parsedQuery.page, parsedQuery.pageSize, total),
+    };
+  }
+
+  private applyCampaignScope<T extends { where: (...args: unknown[]) => T }>(
+    query: T,
+    scope: {
+      targetType: string;
+      categoryIds: number[];
+      brandIds: number[];
+      productIds: number[];
+      variantIds: number[];
+    },
+  ): T {
+    switch (scope.targetType) {
+      case 'store':
+        return query;
+      case 'categories':
+        if (!scope.categoryIds.length) {
+          return query.where('p.id', '=', -1) as T;
+        }
+        return query.where('p.category_id', 'in', scope.categoryIds) as T;
+      case 'brands':
+        if (!scope.brandIds.length) {
+          return query.where('p.id', '=', -1) as T;
+        }
+        return query.where('p.brand_id', 'in', scope.brandIds) as T;
+      case 'products':
+        if (!scope.productIds.length) {
+          return query.where('p.id', '=', -1) as T;
+        }
+        return query.where('p.id', 'in', scope.productIds) as T;
+      case 'variants':
+        if (!scope.variantIds.length) {
+          return query.where('p.id', '=', -1) as T;
+        }
+        return query.where((eb: any) =>
+          eb.exists(
+            eb
+              .selectFrom('product_variants as pv')
+              .select('pv.id')
+              .whereRef('pv.product_id', '=', 'p.id')
+              .where('pv.tenant_id', '=', this.tenantId)
+              .where('pv.id', 'in', scope.variantIds),
+          ),
+        ) as T;
+      default:
+        return query.where('p.id', '=', -1) as T;
+    }
+  }
+
   private buildListBaseQuery() {
     return this.db
       .selectFrom('products as p')

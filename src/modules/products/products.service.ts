@@ -166,6 +166,38 @@ export class ProductsService {
     return buildPaginatedResponse(data, pagination);
   }
 
+  async findAllForCampaign(
+    scope: {
+      targetType: string;
+      categoryIds: number[];
+      brandIds: number[];
+      productIds: number[];
+      variantIds: number[];
+    },
+    query: ProductListQueryDto,
+    pipeParsed?: ParsedQuery,
+  ) {
+    const resolved = resolveProductListQuery({ ...query, purchasable: true }, pipeParsed);
+    const context: ProductListExecutionContext = {
+      ...resolved,
+      runtime: {
+        tenantId: this.tenantId,
+        discountsEnabled: this.discountsEnabled,
+      },
+    };
+    const { rows, variants, pagination } = await this.repository.searchForCampaign(
+      context,
+      scope,
+    );
+    const data = rows.map((row) => {
+      const productVariants = variants.filter((v) => v.product_id === row.id);
+      return mapProductListItem(row, productVariants, {
+        discountsEnabled: this.discountsEnabled,
+      });
+    });
+    return buildPaginatedResponse(data, pagination);
+  }
+
   async archive(id: number) {
     const archivedId = await this.repository.archive(id);
     if (!archivedId) {

@@ -163,9 +163,12 @@ export interface MarketingCampaigns {
   discount_type: string;
   discount_value: Numeric;
   id: Generated<number>;
+  image_url: string | null;
   is_active: Generated<boolean | null>;
   max_discount_amount: Numeric | null;
   min_order_amount: Generated<Numeric | null>;
+  priority: Generated<number>;
+  slug: string | null;
   target_type: string;
   tenant_id: number;
   title: string;

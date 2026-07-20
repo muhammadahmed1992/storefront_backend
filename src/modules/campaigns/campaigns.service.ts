@@ -41,6 +41,9 @@ import { resolveCampaignListQuery } from './query/campaign-list-query.resolver';
 import { CampaignsRepository } from './campaigns.repository';
 import { computeDiscountAmount, assertPositiveDiscount } from '@Common/utils/discount.util';
 import { roundMoney } from '../products/utils/pricing.util';
+import { generateSlug } from '../products/utils/slug.util';
+import { ProductsService } from '../products/products.service';
+import { ProductListQueryDto } from '../products/dto/product-list-query.dto';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
 
@@ -67,6 +70,7 @@ export class CampaignsService extends BaseRepository {
     @Inject(DATABASE_CONNECTION) db: Kysely<DB>,
     private readonly ownership: TenantOwnershipService,
     private readonly repository: CampaignsRepository,
+    private readonly productsService: ProductsService,
   ) {
     super(db);
   }
@@ -75,7 +79,10 @@ export class CampaignsService extends BaseRepository {
     return {
       id: row.id,
       title: row.title,
+      slug: row.slug ?? generateSlug(row.title),
       description: row.description,
+      imageUrl: row.image_url ?? null,
+      priority: Number(row.priority ?? 0),
       type: row.type,
       code: row.code,
       discountType: row.discount_type,
@@ -94,6 +101,48 @@ export class CampaignsService extends BaseRepository {
       variantIds: targets.variantIds,
       createdAt: row.created_at,
     };
+  }
+
+  private sortStorefrontRows(rows: any[]): any[] {
+    return [...rows].sort((a, b) => {
+      const pa = Number(a.priority ?? 0);
+      const pb = Number(b.priority ?? 0);
+      if (pb !== pa) return pb - pa;
+      const fa = new Date(a.valid_from).getTime();
+      const fb = new Date(b.valid_from).getTime();
+      if (fb !== fa) return fb - fa;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  }
+
+  private async resolveUniqueSlug(
+    title: string,
+    explicit?: string,
+    excludeId?: number,
+  ): Promise<string> {
+    const base = (explicit?.trim() || generateSlug(title) || `campaign-${Date.now()}`).slice(
+      0,
+      200,
+    );
+    let candidate = base;
+    let suffix = 1;
+
+    while (true) {
+      let query = this.db
+        .selectFrom('marketing_campaigns')
+        .select('id')
+        .where('tenant_id', '=', this.tenantId)
+        .where('slug', '=', candidate)
+        .where('deleted_at', 'is', null);
+
+      if (excludeId) {
+        query = query.where('id', '!=', excludeId);
+      }
+
+      const existing = await query.executeTakeFirst();
+      if (!existing) return candidate;
+      candidate = `${base}-${suffix++}`;
+    }
   }
 
   private async loadTargetsForCampaigns(
@@ -244,13 +293,53 @@ export class CampaignsService extends BaseRepository {
     const context = resolveCampaignListQuery(query, 'storefront', pipeParsed);
     const { rows, pagination } = await this.repository.searchStorefront(context);
 
-    const activeRows = rows.filter((row) => getCampaignDisplayStatus(row) === 'active');
+    const activeRows = this.sortStorefrontRows(
+      rows.filter((row) => getCampaignDisplayStatus(row) === 'active'),
+    );
     const targetMap = await this.loadTargetsForCampaigns(activeRows.map((row) => row.id));
     const data = activeRows.map((row) =>
       this.mapToResponse(row, targetMap.get(row.id) ?? emptyCampaignTargetIds()),
     );
 
     return buildPaginatedResponse(data, pagination);
+  }
+
+  async findActiveBySlug(slug: string): Promise<CampaignResponseDto> {
+    const row = await this.db
+      .selectFrom('marketing_campaigns as mc')
+      .selectAll('mc')
+      .where('mc.tenant_id', '=', this.tenantId)
+      .where('mc.slug', '=', slug)
+      .where('mc.deleted_at', 'is', null)
+      .where('mc.is_active', '=', true)
+      .where('mc.type', '=', 'campaign')
+      .executeTakeFirst();
+
+    if (!row || getCampaignDisplayStatus(row) !== 'active') {
+      throw new NotFoundException(`Campaign "${slug}" not found`);
+    }
+
+    const targetMap = await this.loadTargetsForCampaigns([row.id]);
+    return this.mapToResponse(row, targetMap.get(row.id) ?? emptyCampaignTargetIds());
+  }
+
+  async findProductsForCampaignSlug(
+    slug: string,
+    query: ProductListQueryDto,
+    pipeParsed?: ParsedQuery,
+  ) {
+    const campaign = await this.findActiveBySlug(slug);
+    return this.productsService.findAllForCampaign(
+      {
+        targetType: normalizeCampaignTargetType(campaign.targetType),
+        categoryIds: campaign.categoryIds,
+        brandIds: campaign.brandIds,
+        productIds: campaign.productIds,
+        variantIds: campaign.variantIds,
+      },
+      query,
+      pipeParsed,
+    );
   }
 
   async findById(id: number): Promise<CampaignResponseDto> {
@@ -282,6 +371,7 @@ export class CampaignsService extends BaseRepository {
     );
 
     try {
+      const slug = await this.resolveUniqueSlug(dto.title, dto.slug);
       const campaign = await runDbOperation(
         () =>
           this.db.transaction().execute(async (trx) => {
@@ -290,7 +380,10 @@ export class CampaignsService extends BaseRepository {
               .values({
                 tenant_id: this.tenantId,
                 title: dto.title,
+                slug,
                 description: dto.description || null,
+                image_url: dto.imageUrl || null,
+                priority: dto.priority ?? 0,
                 type: dto.type,
                 code: dto.code || null,
                 discount_type: dto.discountType,
@@ -353,6 +446,15 @@ export class CampaignsService extends BaseRepository {
     assertPositiveDiscount(nextDiscountType, nextDiscountValue, nextIsActive !== false);
 
     try {
+      const slug =
+        dto.slug !== undefined || dto.title !== undefined
+          ? await this.resolveUniqueSlug(
+              dto.title ?? existing.title,
+              dto.slug ?? existing.slug,
+              id,
+            )
+          : existing.slug;
+
       await runDbOperation(
         () =>
           this.db.transaction().execute(async (trx) => {
@@ -364,7 +466,10 @@ export class CampaignsService extends BaseRepository {
               .updateTable('marketing_campaigns')
               .set({
                 title: dto.title,
+                slug: dto.slug !== undefined || dto.title !== undefined ? slug : undefined,
                 description: dto.description,
+                image_url: dto.imageUrl !== undefined ? dto.imageUrl : undefined,
+                priority: dto.priority !== undefined ? dto.priority : undefined,
                 discount_type: dto.discountType,
                 discount_value:
                   dto.discountValue !== undefined

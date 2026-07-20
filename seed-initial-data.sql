@@ -22,8 +22,7 @@ INSERT INTO order_status (id, status) VALUES
   (2, 'processing'),
   (3, 'shipped'),
   (4, 'delivered'),
-  (5, 'cancelled'),
-  (6, 'refunded')
+  (5, 'cancelled')
 ON CONFLICT DO NOTHING;
 
 -- 4. Currency

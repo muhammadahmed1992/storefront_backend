@@ -1,23 +1,21 @@
 import { BadRequestException } from '@nestjs/common';
 
-/** Seeded order_status.id values (seed-initial-data.sql). */
+/** Seeded order_status.id values used in the admin workflow (seed-initial-data.sql). */
 export const ORDER_STATUS_IDS = {
   PENDING: 1,
   PROCESSING: 2,
   SHIPPED: 3,
   DELIVERED: 4,
   CANCELLED: 5,
-  REFUNDED: 6,
 } as const;
 
-/** Terminal success state in DB is `delivered` (displayed as Completed in ops flow). */
+/** DB order_status.status values used in the admin workflow. */
 export const ORDER_STATUS_LABELS = {
   PENDING: 'pending',
   PROCESSING: 'processing',
   SHIPPED: 'shipped',
   DELIVERED: 'delivered',
   CANCELLED: 'cancelled',
-  REFUNDED: 'refunded',
 } as const;
 
 export type OrderStatusLabel =
@@ -26,10 +24,9 @@ export type OrderStatusLabel =
 const ALLOWED_TRANSITIONS: Readonly<Record<OrderStatusLabel, readonly OrderStatusLabel[]>> = {
   pending: ['processing', 'cancelled'],
   processing: ['delivered', 'cancelled'],
-  delivered: [],
+  delivered: ['cancelled'],
   cancelled: [],
   shipped: [],
-  refunded: [],
 };
 
 export function normalizeOrderStatusLabel(status: string | null | undefined): OrderStatusLabel | null {

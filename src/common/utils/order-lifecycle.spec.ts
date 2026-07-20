@@ -35,6 +35,10 @@ describe('order-lifecycle', () => {
       expect(() => assertValidOrderTransition('delivered', 'processing')).toThrow();
     });
 
+    it('allows delivered -> cancelled', () => {
+      expect(() => assertValidOrderTransition('delivered', 'cancelled')).not.toThrow();
+    });
+
     it('rejects cancelled -> processing', () => {
       expect(() => assertValidOrderTransition('cancelled', 'processing')).toThrow();
     });
@@ -63,6 +67,10 @@ describe('order-lifecycle', () => {
 
     it('does not restore when completing an order', () => {
       expect(shouldRestoreInventoryOnCancel('processing', 'delivered')).toBe(false);
+    });
+
+    it('restores when revoking a completed order', () => {
+      expect(shouldRestoreInventoryOnCancel('delivered', 'cancelled')).toBe(true);
     });
   });
 });

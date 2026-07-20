@@ -27,6 +27,10 @@ import {
   ORDER_STATUS_LABELS,
   shouldRestoreInventoryOnCancel,
 } from '@Common/utils/order-lifecycle';
+import {
+  extractPromoCodeFromOrderNotes,
+  promoUsageDeltaOnTransition,
+} from '@Common/utils/order-revenue.util';
 import { logTransactionFailure } from '@Common/utils/lifecycle-log.util';
 import { runDbOperation } from '@Common/utils/database-error.util';
 
@@ -185,22 +189,6 @@ export class OrdersService extends BaseRepository {
               .execute();
           }
 
-          if (appliedPromoCode) {
-            const promoRow = await trx
-              .selectFrom('promo_codes')
-              .select(['used_count'])
-              .where('tenant_id', '=', this.tenantId)
-              .where('code', '=', appliedPromoCode)
-              .executeTakeFirst();
-
-            await trx
-              .updateTable('promo_codes')
-              .set({ used_count: Number(promoRow?.used_count ?? 0) + 1 })
-              .where('tenant_id', '=', this.tenantId)
-              .where('code', '=', appliedPromoCode)
-              .execute();
-          }
-
           return inserted;
         }),
       { entity: 'order' },
@@ -218,6 +206,21 @@ export class OrdersService extends BaseRepository {
     const { rows, pagination } = await this.repository.search(context);
     const data = rows.map((row) => this.mapOrderRow(row));
     return buildPaginatedResponse(data, pagination);
+  }
+
+  /** Derived financial metrics — completed orders only, never persisted. */
+  async getFinancialStats() {
+    const [summary, revenueByMonth] = await Promise.all([
+      this.repository.getFinancialSummary(),
+      this.repository.getRevenueByMonth(6),
+    ]);
+
+    return {
+      grossRevenue: summary.grossRevenue,
+      completedOrderCount: summary.completedOrderCount,
+      revenueByMonth,
+      revenueStatus: ORDER_STATUS_LABELS.DELIVERED,
+    };
   }
 
   async findById(id: number) {
@@ -272,7 +275,7 @@ export class OrdersService extends BaseRepository {
         this.db.transaction().execute(async (trx) => {
           const order = await trx
             .selectFrom('orders')
-            .select(['id', 'status_id'])
+            .select(['id', 'status_id', 'notes'])
             .where('id', '=', id)
             .where('tenant_id', '=', this.tenantId)
             .forUpdate()
@@ -309,6 +312,17 @@ export class OrdersService extends BaseRepository {
             await this.restoreOrderStock(trx, id);
           }
 
+          const promoDelta = promoUsageDeltaOnTransition(
+            currentStatus?.status,
+            nextStatus.status,
+          );
+          if (promoDelta !== 0) {
+            const promoCode = extractPromoCodeFromOrderNotes(order.notes);
+            if (promoCode) {
+              await this.adjustPromoUsedCount(trx, promoCode, promoDelta);
+            }
+          }
+
           const patch: Record<string, unknown> = {
             status_id: statusId,
             updated_at: new Date(),
@@ -338,6 +352,31 @@ export class OrdersService extends BaseRepository {
     });
 
     return this.findById(id);
+  }
+
+  private async adjustPromoUsedCount(
+    trx: Transaction<DB>,
+    promoCode: string,
+    delta: number,
+  ) {
+    if (!promoCode || delta === 0) return;
+
+    const promoRow = await trx
+      .selectFrom('promo_codes')
+      .select(['used_count'])
+      .where('tenant_id', '=', this.tenantId)
+      .where('code', '=', promoCode)
+      .executeTakeFirst();
+
+    if (!promoRow) return;
+
+    const nextCount = Math.max(0, Number(promoRow.used_count ?? 0) + delta);
+    await trx
+      .updateTable('promo_codes')
+      .set({ used_count: nextCount })
+      .where('tenant_id', '=', this.tenantId)
+      .where('code', '=', promoCode)
+      .execute();
   }
 
   private mapOrderRow(row: any) {

@@ -44,6 +44,13 @@ export class OrdersController {
     return this.ordersService.findAll(query, parsedQuery);
   }
 
+  @Get('stats')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Derived financial stats from completed orders (admin)' })
+  async getFinancialStats() {
+    return this.ordersService.getFinancialStats();
+  }
+
   @Get(':id')
   @TenantAdminAuth()
   @ApiOperation({ summary: 'Get order by ID (admin)' })

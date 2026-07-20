@@ -23,10 +23,10 @@ export type OrderStatusLabel =
 
 const ALLOWED_TRANSITIONS: Readonly<Record<OrderStatusLabel, readonly OrderStatusLabel[]>> = {
   pending: ['processing', 'cancelled'],
-  processing: ['delivered', 'cancelled'],
+  processing: ['shipped','delivered', 'cancelled'],
+  shipped: ['delivered','cancelled'],
   delivered: ['cancelled'],
   cancelled: [],
-  shipped: [],
 };
 
 export function normalizeOrderStatusLabel(status: string | null | undefined): OrderStatusLabel | null {

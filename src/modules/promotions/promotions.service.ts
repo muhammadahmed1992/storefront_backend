@@ -4,6 +4,7 @@ import {
   NotFoundException,
   Logger,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
@@ -22,6 +23,7 @@ import { PromotionsRepository } from './promotions.repository';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
 import { roundMoney } from '../products/utils/pricing.util';
 import { computeDiscountAmount } from '@Common/utils/discount.util';
+import { isTenantFeatureEnabled } from '@Common/utils/tenant-features.util';
 
 @Injectable()
 export class PromotionsService extends BaseRepository {
@@ -75,6 +77,12 @@ export class PromotionsService extends BaseRepository {
   }
 
   async validateForCheckout(code: string, subtotal: number) {
+    if (!isTenantFeatureEnabled('promotions')) {
+      throw new ForbiddenException(
+        'Feature "promotions" is not enabled for this store. Contact support to enable it.',
+      );
+    }
+
     const normalized = String(code || '').trim().toUpperCase();
     if (!normalized) {
       throw new BadRequestException('Promo code is required.');

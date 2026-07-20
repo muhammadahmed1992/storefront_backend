@@ -40,6 +40,7 @@ import { ParsedQuery } from '@Common/query/parsed-query.types';
 import { resolveCampaignListQuery } from './query/campaign-list-query.resolver';
 import { CampaignsRepository } from './campaigns.repository';
 import { computeDiscountAmount, assertPositiveDiscount } from '@Common/utils/discount.util';
+import { isTenantFeatureEnabled } from '@Common/utils/tenant-features.util';
 import { roundMoney } from '../products/utils/pricing.util';
 import { generateSlug } from '../products/utils/slug.util';
 import { ProductsService } from '../products/products.service';
@@ -577,6 +578,14 @@ export class CampaignsService extends BaseRepository {
     subtotal: number,
     db: DbOrTrx = this.db,
   ): Promise<CampaignCheckoutDiscount> {
+    if (!isTenantFeatureEnabled('campaigns')) {
+      return {
+        discountAmount: 0,
+        campaignId: null,
+        campaignTitle: null,
+      };
+    }
+
     const now = new Date();
     const rows = await db
       .selectFrom('marketing_campaigns')

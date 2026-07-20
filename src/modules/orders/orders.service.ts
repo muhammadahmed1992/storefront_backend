@@ -3,6 +3,7 @@ import {
   Inject,
   BadRequestException,
   NotFoundException,
+  ConflictException,
   Logger,
 } from '@nestjs/common';
 import { Kysely, Transaction, sql } from 'kysely';
@@ -111,6 +112,16 @@ export class OrdersService extends BaseRepository {
             dto.promoCode,
             trx,
           );
+
+          if (dto.expectedTotal != null) {
+            const expected = roundMoney(Number(dto.expectedTotal));
+            const actual = roundMoney(pricing.total);
+            if (expected !== actual) {
+              throw new ConflictException(
+                'Order has changed, please review your cart and try again.',
+              );
+            }
+          }
 
           const {
             subtotal,
@@ -451,6 +462,11 @@ export class OrdersService extends BaseRepository {
 
     let promoResult: Awaited<ReturnType<PromotionsService['validateForCheckout']>> | null = null;
     if (promoCode) {
+      if (!this.hasFeature('promotions')) {
+        throw new BadRequestException(
+          'Feature "promotions" is not enabled for this store. Contact support to enable it.',
+        );
+      }
       promoResult = await this.promotionsService.validateForCheckout(promoCode, subtotal);
     }
 

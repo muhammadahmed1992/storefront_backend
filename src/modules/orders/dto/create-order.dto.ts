@@ -6,6 +6,7 @@ import {
   IsEmail,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Min,
@@ -95,6 +96,14 @@ export class CreateOrderDto {
   @ValidateNested({ each: true })
   @Type(() => CreateOrderItemDto)
   items!: CreateOrderItemDto[];
+
+  @ApiPropertyOptional({
+    description: 'Client-displayed checkout total — server rejects order if pricing changed',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  expectedTotal?: number;
 }
 
 export class UpdateOrderStatusDto {

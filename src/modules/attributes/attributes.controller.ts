@@ -197,9 +197,13 @@ export class AttributesController {
 
   @Get('attributeTypes')
   @ApiOperation({ summary: 'Get all attribute types (frontend route)' })
+  @ApiQuery({ name: 'categoryId', required: false, type: Number })
   @ApiResponse({ status: 200, description: 'List of attribute types' })
-  async listAttributeTypes(@GetTenant() tenant: TenantContext) {
-    return await this.attributesService.findAllAttributeTypes(tenant.id);
+  async listAttributeTypes(
+    @GetTenant() tenant: TenantContext,
+    @Query('categoryId', new ParseIntPipe({ optional: true })) categoryId?: number,
+  ) {
+    return await this.attributesService.findAllAttributeTypes(tenant.id, categoryId);
   }
 
   @Get('attributeTypes/:id')

@@ -46,8 +46,13 @@ export class CategoriesRepository extends BaseRepository {
       .offset(context.offset)
       .execute();
 
+    const brandIdsByCategory = await this.loadBrandIdsByCategory(rows.map((r) => r.id));
+
     return {
-      rows: rows.map((row) => toCatalogResponse(row)),
+      rows: rows.map((row) => ({
+        ...toCatalogResponse(row),
+        brandIds: brandIdsByCategory.get(row.id) ?? [],
+      })),
       pagination: buildPaginationMeta(parsedQuery.page, parsedQuery.pageSize, total),
     };
   }
@@ -65,7 +70,12 @@ export class CategoriesRepository extends BaseRepository {
       .orderBy('name', 'asc')
       .execute();
 
-    return rows.map((row) => toCatalogResponse(row));
+    const brandIdsByCategory = await this.loadBrandIdsByCategory(rows.map((r) => r.id));
+
+    return rows.map((row) => ({
+      ...toCatalogResponse(row),
+      brandIds: brandIdsByCategory.get(row.id) ?? [],
+    }));
   }
 
   async findById(id: number) {
@@ -76,7 +86,14 @@ export class CategoriesRepository extends BaseRepository {
       .where('tenant_id', '=', this.tenantId)
       .executeTakeFirst();
 
-    return row ? toCatalogResponse(row) : undefined;
+    if (!row) return undefined;
+
+    const brandIds = await this.findBrandIds(id);
+    return { ...toCatalogResponse(row), brandIds };
+  }
+
+  private async findBrandIds(categoryId: number): Promise<number[]> {
+    return this.findBrandIdsInTrx(this.db, categoryId);
   }
 
   async findBySlug(slug: string) {
@@ -131,7 +148,8 @@ export class CategoriesRepository extends BaseRepository {
         await this.syncBrandLinksInTrx(trx, row.id, brandIds);
       }
 
-      return toCatalogResponse(row);
+      const linkedBrandIds = await this.findBrandIdsInTrx(trx, row.id);
+      return { ...toCatalogResponse(row), brandIds: linkedBrandIds };
     });
   }
 
@@ -168,7 +186,8 @@ export class CategoriesRepository extends BaseRepository {
         await this.syncBrandLinksInTrx(trx, id, brandIds);
       }
 
-      return toCatalogResponse(row);
+      const linkedBrandIds = await this.findBrandIdsInTrx(trx, id);
+      return { ...toCatalogResponse(row), brandIds: linkedBrandIds };
     });
   }
 
@@ -177,6 +196,39 @@ export class CategoriesRepository extends BaseRepository {
     return this.db.transaction().execute(async (trx) => {
       await this.syncBrandLinksInTrx(trx, categoryId, brandIds);
     });
+  }
+
+  private async loadBrandIdsByCategory(
+    categoryIds: number[],
+  ): Promise<Map<number, number[]>> {
+    const map = new Map<number, number[]>();
+    if (!categoryIds.length) return map;
+
+    const rows = await this.db
+      .selectFrom('category_brands')
+      .select(['category_id', 'brand_id'])
+      .where('tenant_id', '=', this.tenantId)
+      .where('category_id', 'in', categoryIds)
+      .execute();
+
+    for (const row of rows) {
+      const list = map.get(row.category_id) ?? [];
+      list.push(row.brand_id);
+      map.set(row.category_id, list);
+    }
+
+    return map;
+  }
+
+  private async findBrandIdsInTrx(trx: DbOrTrx, categoryId: number): Promise<number[]> {
+    const rows = await trx
+      .selectFrom('category_brands')
+      .select('brand_id')
+      .where('category_id', '=', categoryId)
+      .where('tenant_id', '=', this.tenantId)
+      .execute();
+
+    return rows.map((row) => row.brand_id);
   }
 
   private async syncBrandLinksInTrx(trx: DbOrTrx, categoryId: number, brandIds: number[]) {
@@ -200,18 +252,29 @@ export class CategoriesRepository extends BaseRepository {
   }
 
   async archive(id: number) {
-    const row = await applyCatalogLifecycleFilter(
-      this.db
-        .updateTable('categories')
-        .set({ deleted_at: new Date(), updated_at: new Date() })
-        .where('id', '=', id)
-        .where('tenant_id', '=', this.tenantId),
-      'active',
-    )
-      .returningAll()
-      .executeTakeFirst();
+    return this.db.transaction().execute(async (trx) => {
+      const row = await applyCatalogLifecycleFilter(
+        trx
+          .updateTable('categories')
+          .set({ deleted_at: new Date(), updated_at: new Date() })
+          .where('id', '=', id)
+          .where('tenant_id', '=', this.tenantId),
+        'active',
+      )
+        .returningAll()
+        .executeTakeFirst();
 
-    return row ? toCatalogResponse(row) : undefined;
+      if (!row) return undefined;
+
+      await trx
+        .deleteFrom('campaign_targets')
+        .where('tenant_id', '=', this.tenantId)
+        .where('target_type', '=', 'category')
+        .where('target_id', '=', id)
+        .execute();
+
+      return toCatalogResponse(row);
+    });
   }
 
   async restore(id: number) {

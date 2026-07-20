@@ -366,9 +366,20 @@ export class CampaignsService extends BaseRepository {
                 title: dto.title,
                 description: dto.description,
                 discount_type: dto.discountType,
-                discount_value: dto.discountValue ? String(dto.discountValue) : undefined,
-                min_order_amount: dto.minOrderAmount ? String(dto.minOrderAmount) : undefined,
-                max_discount_amount: dto.maxDiscountAmount ? String(dto.maxDiscountAmount) : undefined,
+                discount_value:
+                  dto.discountValue !== undefined
+                    ? String(dto.discountValue)
+                    : undefined,
+                min_order_amount:
+                  dto.minOrderAmount !== undefined
+                    ? String(dto.minOrderAmount)
+                    : undefined,
+                max_discount_amount:
+                  dto.maxDiscountAmount !== undefined
+                    ? dto.maxDiscountAmount === null
+                      ? null
+                      : String(dto.maxDiscountAmount)
+                    : undefined,
                 valid_from: dto.validFrom,
                 valid_until: dto.validUntil,
                 is_active: dto.isActive,

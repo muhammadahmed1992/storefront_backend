@@ -173,8 +173,14 @@ export class PromotionsService extends BaseRepository {
             .updateTable('promo_codes')
             .set({
               discount_type: dto.discountType,
-              discount_value: dto.discountValue ? String(dto.discountValue) : undefined,
-              min_order_amount: dto.minOrderAmount ? String(dto.minOrderAmount) : undefined,
+              discount_value:
+                dto.discountValue !== undefined
+                  ? String(dto.discountValue)
+                  : undefined,
+              min_order_amount:
+                dto.minOrderAmount !== undefined
+                  ? String(dto.minOrderAmount)
+                  : undefined,
               max_uses: dto.maxUses,
               valid_from: dto.validFrom,
               valid_until: dto.validUntil,

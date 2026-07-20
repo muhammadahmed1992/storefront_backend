@@ -61,6 +61,23 @@ export function mapVariantRow(
   };
 }
 
+function mapProductAttributeRow(row: any) {
+  const value =
+    row.attribute_value ??
+    row.value_string ??
+    row.value_text ??
+    (row.value_number != null ? String(row.value_number) : null) ??
+    (row.value_boolean != null ? String(row.value_boolean) : null);
+
+  return {
+    attributeTypeId: row.attribute_type_id,
+    attributeTypeName: row.attribute_name,
+    attributeValueId: row.attribute_value_id,
+    attributeValue: value,
+    value,
+  };
+}
+
 export function mapProductDetail(
   product: any,
   variants: any[],
@@ -102,7 +119,7 @@ export function mapProductDetail(
     show_mrp: flags.showMrp,
     createdAt: product.created_at,
     created_at: product.created_at,
-    attributes: extras.productAttributes ?? [],
+    attributes: (extras.productAttributes ?? []).map(mapProductAttributeRow),
     images: (extras.images ?? []).map((img: any) => ({
       imageUrl: img.image_url,
       image_url: img.image_url,

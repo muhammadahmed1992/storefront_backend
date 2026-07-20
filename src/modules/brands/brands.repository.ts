@@ -127,19 +127,36 @@ export class BrandsRepository extends BaseRepository {
   }
 
   async archive(id: number) {
-    const row = await applyCatalogLifecycleFilter(
-      this.db
-        .updateTable('brands')
-        .set({ deleted_at: new Date() })
-        .where('id', '=', id)
-        .where('tenant_id', '=', this.tenantId),
-      'active',
-      { supportsInactive: false },
-    )
-      .returningAll()
-      .executeTakeFirst();
+    return this.db.transaction().execute(async (trx) => {
+      const row = await applyCatalogLifecycleFilter(
+        trx
+          .updateTable('brands')
+          .set({ deleted_at: new Date() })
+          .where('id', '=', id)
+          .where('tenant_id', '=', this.tenantId),
+        'active',
+        { supportsInactive: false },
+      )
+        .returningAll()
+        .executeTakeFirst();
 
-    return row ? toCatalogResponse(row, false) : undefined;
+      if (!row) return undefined;
+
+      await trx
+        .deleteFrom('category_brands')
+        .where('tenant_id', '=', this.tenantId)
+        .where('brand_id', '=', id)
+        .execute();
+
+      await trx
+        .deleteFrom('campaign_targets')
+        .where('tenant_id', '=', this.tenantId)
+        .where('target_type', '=', 'brand')
+        .where('target_id', '=', id)
+        .execute();
+
+      return toCatalogResponse(row, false);
+    });
   }
 
   async restore(id: number) {

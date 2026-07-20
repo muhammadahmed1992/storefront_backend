@@ -42,6 +42,13 @@ function optionalInt(value: unknown): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+function optionalNullableInt(value: unknown): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
 function optionalBool(value: unknown): boolean | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value === 'boolean') return value;
@@ -110,7 +117,8 @@ export function mapUpdateAttributeTypeBody(
     );
   }
   if (body.category_id !== undefined || body.categoryId !== undefined) {
-    mapped.category_id = optionalInt(body.category_id ?? body.categoryId);
+    const raw = body.category_id ?? body.categoryId;
+    mapped.category_id = optionalNullableInt(raw);
   }
   if (body.is_required !== undefined || body.isRequired !== undefined) {
     mapped.is_required = optionalBool(body.is_required ?? body.isRequired);
@@ -131,10 +139,10 @@ export function mapUpdateAttributeTypeBody(
     );
   }
   if (body.min_length !== undefined || body.minLength !== undefined) {
-    mapped.min_length = optionalInt(body.min_length ?? body.minLength);
+    mapped.min_length = optionalNullableInt(body.min_length ?? body.minLength);
   }
   if (body.max_length !== undefined || body.maxLength !== undefined) {
-    mapped.max_length = optionalInt(body.max_length ?? body.maxLength);
+    mapped.max_length = optionalNullableInt(body.max_length ?? body.maxLength);
   }
   if (body.min_value !== undefined || body.minValue !== undefined) {
     mapped.min_value = Number(body.min_value ?? body.minValue);

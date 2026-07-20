@@ -55,9 +55,13 @@ export class ProductsService {
   async create(dto: CreateProductDto) {
     this.validateProductDto(dto);
     await this.assertCategoryAndBrand(dto.categoryId, dto.brandId);
-    await this.assertProductAttributes(dto.attributes ?? []);
+    await this.assertProductAttributes(dto.attributes ?? [], dto.categoryId);
     await this.assertIngredients(dto.ingredients ?? []);
-    const resolved = await this.resolveAllVariantAttributes(dto.variants ?? [], 'create');
+    const resolved = await this.resolveAllVariantAttributes(
+      dto.variants ?? [],
+      'create',
+      dto.categoryId,
+    );
 
     try {
       const id = await runDbOperation(
@@ -100,15 +104,24 @@ export class ProductsService {
     }
 
     if (dto.attributes !== undefined) {
-      await this.assertProductAttributes(dto.attributes);
+      await this.assertProductAttributes(
+        dto.attributes,
+        dto.categoryId ?? existing.category_id,
+      );
     }
+
+    const productCategoryId = dto.categoryId ?? existing.category_id;
 
     if (dto.ingredients !== undefined) {
       await this.assertIngredients(dto.ingredients);
     }
 
     const resolved = dto.variants
-      ? await this.resolveAllVariantAttributes(dto.variants, 'update')
+      ? await this.resolveAllVariantAttributes(
+          dto.variants,
+          'update',
+          productCategoryId,
+        )
       : new Map();
 
     try {
@@ -241,6 +254,7 @@ export class ProductsService {
   private async resolveAllVariantAttributes(
     variants: CreateVariantDto[],
     mode: 'create' | 'update',
+    categoryId?: number,
   ): Promise<Map<string, ResolvedVariantAttribute[]>> {
     const map = new Map<string, ResolvedVariantAttribute[]>();
 
@@ -248,7 +262,10 @@ export class ProductsService {
       const v = variants[i];
       const key =
         mode === 'update' && v.id && v.id > 0 ? `id:${v.id}` : `new:${i}`;
-      map.set(key, await this.resolveVariantAttributes(v.attributes ?? []));
+      map.set(
+        key,
+        await this.resolveVariantAttributes(v.attributes ?? [], categoryId),
+      );
     }
 
     return map;
@@ -256,6 +273,7 @@ export class ProductsService {
 
   async resolveVariantAttributes(
     attributes: VariantAttributeDto[],
+    categoryId?: number,
   ): Promise<ResolvedVariantAttribute[]> {
     const resolved: ResolvedVariantAttribute[] = [];
 
@@ -264,13 +282,23 @@ export class ProductsService {
 
       const type = await this.db
         .selectFrom('attribute_types')
-        .select(['id', 'name', 'data_type'])
+        .select(['id', 'name', 'data_type', 'category_id'])
         .where('tenant_id', '=', this.tenantId)
         .where('id', '=', attr.attributeTypeId)
         .executeTakeFirst();
 
       if (!type) {
         throw new BadRequestException(`Attribute type ${attr.attributeTypeId} not found`);
+      }
+
+      if (
+        categoryId &&
+        type.category_id != null &&
+        type.category_id !== categoryId
+      ) {
+        throw new BadRequestException(
+          `Attribute type "${type.name}" is not available for this product category`,
+        );
       }
 
       if (isReservedAttributeTypeName(type.name)) {
@@ -302,13 +330,49 @@ export class ProductsService {
   private async assertCategoryAndBrand(categoryId: number, brandId: number) {
     await this.ownership.assertCatalogIds('category', [categoryId]);
     await this.ownership.assertCatalogIds('brand', [brandId]);
+
+    const linkedBrands = await this.db
+      .selectFrom('category_brands')
+      .select('brand_id')
+      .where('tenant_id', '=', this.tenantId)
+      .where('category_id', '=', categoryId)
+      .execute();
+
+    if (linkedBrands.length > 0) {
+      const allowed = new Set(linkedBrands.map((row) => row.brand_id));
+      if (!allowed.has(brandId)) {
+        throw new BadRequestException(
+          'Selected brand is not linked to the chosen category',
+        );
+      }
+    }
   }
 
-  private async assertProductAttributes(attrs: ProductAttributeDto[]) {
+  private async assertProductAttributes(
+    attrs: ProductAttributeDto[],
+    categoryId: number,
+  ) {
     const typeIds = attrs
       .map((a) => a.attributeTypeId)
       .filter((id): id is number => !!id && id > 0);
     await this.ownership.assertAttributeTypeIds(typeIds);
+
+    if (typeIds.length) {
+      const types = await this.db
+        .selectFrom('attribute_types')
+        .select(['id', 'name', 'category_id'])
+        .where('tenant_id', '=', this.tenantId)
+        .where('id', 'in', typeIds)
+        .execute();
+
+      for (const type of types) {
+        if (type.category_id != null && type.category_id !== categoryId) {
+          throw new BadRequestException(
+            `Attribute type "${type.name}" is not available for this product category`,
+          );
+        }
+      }
+    }
 
     for (const attr of attrs) {
       if (attr.attributeValueId && attr.attributeValueId > 0 && attr.attributeTypeId) {

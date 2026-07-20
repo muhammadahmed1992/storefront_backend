@@ -83,7 +83,7 @@ export class ProductsRepository extends BaseRepository {
     const existing = await this.findProductRow(id);
     if (!existing) return;
 
-    const slug = dto.slug?.trim() || dto.name ? generateSlug(dto.name!) : existing.slug!;
+    const slug = dto.slug?.trim() || (dto.name ? generateSlug(dto.name) : existing.slug!);
     const name = dto.name ?? existing.name;
 
     await this.db.transaction().execute(async (trx) => {
@@ -130,16 +130,45 @@ export class ProductsRepository extends BaseRepository {
   }
 
   async archive(id: number): Promise<number | null> {
-    const row = await applyNotDeleted(
-      this.db
-        .updateTable('products')
-        .set({ deleted_at: new Date(), is_active: false, updated_at: new Date() })
-        .where('id', '=', id)
-        .where('tenant_id', '=', this.tenantId),
-    )
-      .returning('id')
-      .executeTakeFirst();
-    return row?.id ?? null;
+    return this.db.transaction().execute(async (trx) => {
+      const row = await applyNotDeleted(
+        trx
+          .updateTable('products')
+          .set({ deleted_at: new Date(), is_active: false, updated_at: new Date() })
+          .where('id', '=', id)
+          .where('tenant_id', '=', this.tenantId),
+      )
+        .returning('id')
+        .executeTakeFirst();
+
+      if (!row?.id) return null;
+
+      const variantRows = await trx
+        .selectFrom('product_variants')
+        .select('id')
+        .where('product_id', '=', id)
+        .where('tenant_id', '=', this.tenantId)
+        .execute();
+      const variantIds = variantRows.map((v) => v.id);
+
+      await trx
+        .deleteFrom('campaign_targets')
+        .where('tenant_id', '=', this.tenantId)
+        .where('target_type', '=', 'product')
+        .where('target_id', '=', id)
+        .execute();
+
+      if (variantIds.length) {
+        await trx
+          .deleteFrom('campaign_targets')
+          .where('tenant_id', '=', this.tenantId)
+          .where('target_type', '=', 'variant')
+          .where('target_id', 'in', variantIds)
+          .execute();
+      }
+
+      return row.id;
+    });
   }
 
   /** @deprecated Use archive() */

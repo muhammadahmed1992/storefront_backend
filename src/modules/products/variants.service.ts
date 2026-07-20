@@ -3,6 +3,7 @@ import { VariantsRepository } from './variants.repository';
 import { ProductsRepository } from './products.repository';
 import { CreateVariantDto } from './dto/create-variant.dto';
 import { UpdateVariantDto } from './dto/update-variant.dto';
+import { VariantAttributeDto } from './dto/variant-attribute.dto';
 import { ProductsService } from './products.service';
 import { mapVariantRow } from './products.mapper';
 import { isDiscountsEnabledForTenant } from '@Common/utils/tenant-features.util';
@@ -64,6 +65,10 @@ export class VariantsService {
     const core = await this.productsRepo.getSlugAndName(productId);
     if (!core) throw new NotFoundException(`Product ${productId} not found`);
 
+    const existingDetail = dto.attributes === undefined
+      ? await this.findOne(productId, variantId)
+      : null;
+
     const merged: CreateVariantDto = {
       price: dto.price ?? Number(existing.selling_price),
       tradePrice:
@@ -80,7 +85,16 @@ export class VariantsService {
             : undefined,
       stockQuantity: dto.stockQuantity ?? existing.stock_quantity ?? 0,
       isActive: dto.isActive ?? existing.is_active ?? true,
-      attributes: dto.attributes ?? [],
+      attributes:
+        dto.attributes !== undefined
+          ? dto.attributes
+          : (existingDetail?.attributes ?? []).map((a: VariantAttributeDto) => ({
+              attributeTypeId: a.attributeTypeId,
+              ...(a.attributeValueId
+                ? { attributeValueId: a.attributeValueId }
+                : {}),
+              ...(a.value ? { value: a.value } : {}),
+            })),
     };
 
     if (merged.price < 0) {

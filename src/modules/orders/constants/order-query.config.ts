@@ -21,6 +21,7 @@ export const ORDER_LIST_SELECT = [
   'o.total_amount',
   'o.status_id',
   'o.notes',
+  'o.currency_code',
   'o.created_at',
   'o.updated_at',
   'u.first_name',

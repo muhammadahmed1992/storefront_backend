@@ -343,9 +343,13 @@ export class AdminService {
   async getTenantFeatures(tenantId: number) {
     await this.getTenantById(tenantId);
 
-    return await this.db
-      .selectFrom('tenant_features')
-      .innerJoin('platform_features', 'platform_features.id', 'tenant_features.feature_id')
+    const rows = await this.db
+      .selectFrom('platform_features')
+      .leftJoin('tenant_features', (join) =>
+        join
+          .onRef('tenant_features.feature_id', '=', 'platform_features.id')
+          .on('tenant_features.tenant_id', '=', tenantId),
+      )
       .select([
         'platform_features.id',
         'platform_features.slug',
@@ -353,10 +357,17 @@ export class AdminService {
         'platform_features.description',
         'tenant_features.is_enabled',
       ])
-      .where('tenant_features.tenant_id', '=', tenantId)
       .where('platform_features.is_active', '=', true)
       .orderBy('platform_features.name', 'asc')
       .execute();
+
+    return rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      description: row.description,
+      is_enabled: row.is_enabled ?? false,
+    }));
   }
 
   async updateTenantFeatures(tenantId: number, dto: UpdateTenantFeaturesDto) {

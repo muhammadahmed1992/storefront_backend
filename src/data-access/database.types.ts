@@ -96,6 +96,15 @@ export interface Brands {
   tenant_id: number;
 }
 
+export interface CampaignTargets {
+  campaign_id: number;
+  created_at: Generated<Timestamp>;
+  id: Generated<number>;
+  target_id: number;
+  target_type: string;
+  tenant_id: number;
+}
+
 export interface CartItems {
   added_at: Generated<Timestamp | null>;
   id: Generated<number>;
@@ -126,15 +135,6 @@ export interface CategoryBrands {
   brand_id: number;
   category_id: number;
   created_at: Generated<Timestamp | null>;
-  tenant_id: number;
-}
-
-export interface CampaignTargets {
-  campaign_id: number;
-  created_at: Generated<Timestamp>;
-  id: Generated<number>;
-  target_id: number;
-  target_type: string;
   tenant_id: number;
 }
 
@@ -203,6 +203,7 @@ export interface Orders {
   billing_address_id: number | null;
   confirmed_at: Timestamp | null;
   created_at: Generated<Timestamp | null>;
+  currency_code: Generated<string>;
   currency_id: Generated<number>;
   delivered_at: Timestamp | null;
   delivery_address_id: number;
@@ -350,6 +351,7 @@ export interface TenantFeatures {
 
 export interface Tenants {
   created_at: Generated<Timestamp | null>;
+  currency_code: Generated<string>;
   deleted_at: Timestamp | null;
   domain_identifier: string;
   id: Generated<number>;

@@ -8,6 +8,7 @@ import {
   applyOperationalTenantFilter,
   isTenantOperational,
 } from '@Common/utils/tenant-lifecycle';
+import { normalizeCurrencyCode, DEFAULT_CURRENCY_CODE } from '@Common/constants/currency.constants';
 
 interface CacheEntry {
   tenant: CachedTenantContext;
@@ -36,7 +37,7 @@ export class TenantDomainCacheService implements OnModuleInit {
   async preloadActiveTenants(): Promise<void> {
     let query = this.db
       .selectFrom('tenants')
-      .select(['id', 'name', 'domain_identifier', 'storage_key', 'is_active', 'deleted_at']);
+      .select(['id', 'name', 'domain_identifier', 'storage_key', 'is_active', 'deleted_at', 'currency_code']);
 
     query = applyOperationalTenantFilter(query);
 
@@ -99,7 +100,7 @@ export class TenantDomainCacheService implements OnModuleInit {
 
     const tenant = await this.db
       .selectFrom('tenants')
-      .select(['id', 'name', 'domain_identifier', 'storage_key', 'is_active', 'deleted_at'])
+      .select(['id', 'name', 'domain_identifier', 'storage_key', 'is_active', 'deleted_at', 'currency_code'])
       .where('domain_identifier', '=', key)
       .executeTakeFirst();
 
@@ -127,6 +128,9 @@ export class TenantDomainCacheService implements OnModuleInit {
       domainIdentifier: tenant.domain_identifier,
       storageKey: tenant.storage_key,
       isActive: operational,
+      currencyCode: normalizeCurrencyCode(
+        (tenant as { currency_code?: string }).currency_code ?? DEFAULT_CURRENCY_CODE,
+      ),
       enabledFeatureSlugs: featureRows.map((f) => f.slug),
     };
 

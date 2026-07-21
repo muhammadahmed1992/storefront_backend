@@ -8,6 +8,7 @@ export interface CachedTenantContext {
   domainIdentifier: string;
   storageKey: string;
   isActive: boolean;
+  currencyCode: string;
   enabledFeatureSlugs: string[];
 }
 
@@ -16,6 +17,7 @@ export function toTenantContextStore(tenant: CachedTenantContext) {
     id: tenant.id,
     domainIdentifier: tenant.domainIdentifier,
     storageKey: tenant.storageKey,
+    currencyCode: tenant.currencyCode,
     enabledFeatureSlugs: tenant.enabledFeatureSlugs,
   };
 }
@@ -26,6 +28,7 @@ export function toRequestTenant(tenant: CachedTenantContext) {
     name: tenant.name,
     domain_identifier: tenant.domainIdentifier,
     storage_key: tenant.storageKey,
+    currency_code: tenant.currencyCode,
     enabled_feature_slugs: tenant.enabledFeatureSlugs,
   };
 }

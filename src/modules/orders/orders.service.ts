@@ -34,6 +34,11 @@ import {
 } from '@Common/utils/order-revenue.util';
 import { logTransactionFailure } from '@Common/utils/lifecycle-log.util';
 import { runDbOperation } from '@Common/utils/database-error.util';
+import {
+  normalizeCurrencyCode,
+  resolveCurrencyId,
+} from '@Common/constants/currency.constants';
+import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
 
@@ -167,6 +172,10 @@ export class OrdersService extends BaseRepository {
             `Total: ${totalAmount.toFixed(2)}`,
           ].filter(Boolean);
 
+          const tenantCurrencyCode = normalizeCurrencyCode(
+            tenantLocalStorage.getStore()?.currencyCode,
+          );
+
           const inserted = await trx
             .insertInto('orders')
             .values({
@@ -177,7 +186,8 @@ export class OrdersService extends BaseRepository {
               status_id: ORDER_STATUS_IDS.PENDING,
               delivery_address_id: address.id,
               billing_address_id: address.id,
-              currency_id: 1,
+              currency_id: resolveCurrencyId(tenantCurrencyCode),
+              currency_code: tenantCurrencyCode,
               notes: notesParts.join('\n') || null,
             })
             .returningAll()
@@ -245,6 +255,7 @@ export class OrdersService extends BaseRepository {
         'o.total_amount',
         'o.status_id',
         'o.notes',
+        'o.currency_code',
         'o.created_at',
         'o.updated_at',
         'u.first_name',
@@ -391,12 +402,15 @@ export class OrdersService extends BaseRepository {
   }
 
   private mapOrderRow(row: any) {
+    const currencyCode = normalizeCurrencyCode(row.currency_code);
     return {
       id: row.id,
       orderNumber: row.order_number,
       order_number: row.order_number,
       totalAmount: Number(row.total_amount),
       total_amount: Number(row.total_amount),
+      currencyCode,
+      currency_code: currencyCode,
       statusId: row.status_id,
       status_id: row.status_id,
       status: row.status_label,

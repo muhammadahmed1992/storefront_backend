@@ -11,6 +11,7 @@ import { StripParsedQueryPipe } from './common/pipes/parse-query.pipe';
 import { parseQueryMiddleware } from './common/middleware/parse-query.middleware';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import { STOREFRONT_HTML_ROUTE_EXCLUDES } from './modules/storefront-html/constants/storefront-html.constants';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -57,7 +58,12 @@ async function bootstrap() {
 
     // 3. Global prefix for all API routes
     app.setGlobalPrefix('api', {
-      exclude: ['health', 'docs', 'docs-json'],
+      exclude: [
+        'health',
+        'docs',
+        'docs-json',
+        ...STOREFRONT_HTML_ROUTE_EXCLUDES,
+      ],
     });
 
     // 4. Swagger/OpenAPI documentation

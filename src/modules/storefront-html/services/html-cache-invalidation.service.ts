@@ -1,0 +1,47 @@
+import { Injectable } from '@nestjs/common';
+import {
+  buildBrandCacheKey,
+  buildCampaignCacheKey,
+  buildCategoryCacheKey,
+  buildHomeCacheKey,
+  buildProductCacheKey,
+  buildTenantScopedPrefix,
+} from '../cache/html-cache.keys';
+import { HtmlCacheService } from './html-cache.service';
+
+/**
+ * Explicit HTML cache invalidation API.
+ * Wiring to CRUD mutations is deferred to later phases.
+ */
+@Injectable()
+export class HtmlCacheInvalidationService {
+  constructor(private readonly cache: HtmlCacheService) {}
+
+  invalidateHome(tenantId: number): void {
+    this.cache.delete(buildHomeCacheKey(tenantId));
+  }
+
+  invalidateCategory(tenantId: number, slug: string): void {
+    this.cache.delete(buildCategoryCacheKey(tenantId, slug));
+  }
+
+  invalidateBrand(tenantId: number, slug: string): void {
+    this.cache.delete(buildBrandCacheKey(tenantId, slug));
+  }
+
+  invalidateCampaign(tenantId: number, slug: string): void {
+    this.cache.delete(buildCampaignCacheKey(tenantId, slug));
+  }
+
+  invalidateProduct(tenantId: number, slug: string): void {
+    this.cache.delete(buildProductCacheKey(tenantId, slug));
+  }
+
+  invalidateTenant(tenantId: number): void {
+    this.cache.deleteByPrefix(`${buildTenantScopedPrefix(tenantId)}:`);
+  }
+
+  invalidateAll(): void {
+    this.cache.clear();
+  }
+}

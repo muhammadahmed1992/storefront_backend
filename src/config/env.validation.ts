@@ -74,6 +74,10 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   UPLOAD_PATH?: string = './uploads';
+
+  @IsString()
+  @IsOptional()
+  STOREFRONT_HTML_ENABLED?: string = 'false';
 }
 
 export function validate(config: Record<string, unknown>) {

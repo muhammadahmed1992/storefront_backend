@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
 import { VariantsRepository } from './variants.repository';
 import { ProductsRepository } from './products.repository';
 import { CreateVariantDto } from './dto/create-variant.dto';
@@ -7,12 +7,18 @@ import { VariantAttributeDto } from './dto/variant-attribute.dto';
 import { ProductsService } from './products.service';
 import { mapVariantRow } from './products.mapper';
 import { isDiscountsEnabledForTenant } from '@Common/utils/tenant-features.util';
+import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
+import { invalidateProductHtmlCache } from '@Common/utils/invalidate-product-html-cache.util';
+import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
+
 @Injectable()
 export class VariantsService {
   constructor(
     private readonly variantsRepo: VariantsRepository,
     private readonly productsRepo: ProductsRepository,
     private readonly productsService: ProductsService,
+    @Optional()
+    private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
   ) {}
 
   async findByProduct(productId: number) {
@@ -53,6 +59,7 @@ export class VariantsService {
     );
 
     const row = await this.variantsRepo.create(productId, core.slug, dto, resolved);
+    this.invalidateProductDetailHtmlCache(core.slug);
     return this.findOne(productId, row.id);
   }
 
@@ -117,16 +124,26 @@ export class VariantsService {
       throw new NotFoundException(`Variant ${variantId} not found`);
     }
 
+    this.invalidateProductDetailHtmlCache(core.slug);
     return this.findOne(productId, variantId);
   }
 
   async remove(productId: number, variantId: number) {
     await this.ensureProduct(productId);
+    const core = await this.productsRepo.getSlugAndName(productId);
     const deleted = await this.variantsRepo.delete(productId, variantId);
     if (!deleted) {
       throw new NotFoundException(`Variant ${variantId} not found`);
     }
+    if (core?.slug) {
+      this.invalidateProductDetailHtmlCache(core.slug);
+    }
     return { id: variantId, deleted: true };
+  }
+
+  private invalidateProductDetailHtmlCache(slug: string | null | undefined): void {
+    const tenantId = tenantLocalStorage.getStore()?.id;
+    invalidateProductHtmlCache(this.htmlCacheInvalidation, tenantId, slug);
   }
 
   private async ensureProduct(productId: number) {

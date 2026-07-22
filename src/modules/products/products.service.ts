@@ -38,6 +38,7 @@ import { CampaignsService } from '@Modules/campaigns/campaigns.service';
 import {
   invalidateCampaignHtmlCacheForProductImpact,
 } from '@Common/utils/invalidate-campaign-html-cache.util';
+import { invalidateProductHtmlCache } from '@Common/utils/invalidate-product-html-cache.util';
 
 @Injectable()
 export class ProductsService {
@@ -87,6 +88,10 @@ export class ProductsService {
     );
   }
 
+  private invalidateProductDetailHtmlCache(slug: string | null | undefined): void {
+    invalidateProductHtmlCache(this.htmlCacheInvalidation, this.tenantId, slug);
+  }
+
   private invalidateProductCampaignHtmlCache(
     categoryId: number | null | undefined,
     brandId: number | null | undefined,
@@ -133,6 +138,7 @@ export class ProductsService {
       this.invalidateProductCategoryHtmlCache(dto.categoryId);
       this.invalidateProductBrandHtmlCache(dto.brandId);
       const created = await this.findOne(id);
+      this.invalidateProductDetailHtmlCache(created.slug);
       this.invalidateProductCampaignHtmlCache(
         created.categoryId,
         created.brandId,
@@ -210,6 +216,10 @@ export class ProductsService {
         this.invalidateProductBrandHtmlCache(existing.brand_id);
       }
       const updated = await this.findOne(id);
+      this.invalidateProductDetailHtmlCache(updated.slug);
+      if (existing.slug && updated.slug && existing.slug !== updated.slug) {
+        this.invalidateProductDetailHtmlCache(existing.slug);
+      }
       this.invalidateProductCampaignHtmlCache(
         updated.categoryId,
         updated.brandId,
@@ -305,6 +315,7 @@ export class ProductsService {
     }
     logLifecycleAction(this.logger, 'product', 'archive', id, this.tenantId);
     invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
+    this.invalidateProductDetailHtmlCache(existing?.slug);
     this.invalidateProductCategoryHtmlCache(existing?.category_id);
     this.invalidateProductBrandHtmlCache(existing?.brand_id);
     this.invalidateProductCampaignHtmlCache(
@@ -344,6 +355,7 @@ export class ProductsService {
       logLifecycleAction(this.logger, 'product', 'restore', id, this.tenantId);
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       const restoredProduct = await this.findOne(id);
+      this.invalidateProductDetailHtmlCache(restoredProduct?.slug);
       this.invalidateProductCategoryHtmlCache(restoredProduct?.categoryId);
       this.invalidateProductBrandHtmlCache(restoredProduct?.brandId);
       this.invalidateProductCampaignHtmlCache(

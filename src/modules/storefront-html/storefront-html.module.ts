@@ -20,6 +20,9 @@ import { BrandPageRenderer } from './rendering/renderers/brand-page.renderer';
 import { CampaignPageDataLoader } from './page-data/campaign-page-data.loader';
 import { CampaignPageTemplate } from './templates/campaign-page.template';
 import { CampaignPageRenderer } from './rendering/renderers/campaign-page.renderer';
+import { ProductPageDataLoader } from './page-data/product-page-data.loader';
+import { ProductPageTemplate } from './templates/product-page.template';
+import { ProductPageRenderer } from './rendering/renderers/product-page.renderer';
 import { StorefrontHtmlMiddleware } from './storefront-html.middleware';
 import { HomePageHtmlController } from './home-page-html.controller';
 
@@ -43,6 +46,9 @@ import { HomePageHtmlController } from './home-page-html.controller';
     CampaignPageDataLoader,
     CampaignPageTemplate,
     CampaignPageRenderer,
+    ProductPageDataLoader,
+    ProductPageTemplate,
+    ProductPageRenderer,
     StorefrontHtmlMiddleware,
   ],
   exports: [

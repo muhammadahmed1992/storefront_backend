@@ -51,3 +51,36 @@ export function buildBrandProductsParsedQuery(
     search: undefined,
   };
 }
+
+export function buildProductBySlugParsedQuery(slug: string): ParsedQuery {
+  return {
+    page: 1,
+    pageSize: 1,
+    where: {
+      and: [{ field: 'slug', operator: 'eq', value: slug }],
+      or: [],
+    },
+    orderBy: null,
+    search: undefined,
+  };
+}
+
+export function buildRelatedProductsParsedQuery(
+  filter: { categoryId?: number; brandId?: number },
+  pageSize = 8,
+): ParsedQuery {
+  const and: ParsedQuery['where']['and'] = [];
+  if (filter.categoryId) {
+    and.push({ field: 'categoryId', operator: 'eq', value: filter.categoryId });
+  }
+  if (filter.brandId) {
+    and.push({ field: 'brandId', operator: 'eq', value: filter.brandId });
+  }
+  return {
+    page: 1,
+    pageSize,
+    where: { and, or: [] },
+    orderBy: { field: 'created_at', direction: 'desc' },
+    search: undefined,
+  };
+}

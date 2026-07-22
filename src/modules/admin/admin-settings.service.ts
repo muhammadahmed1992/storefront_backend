@@ -3,6 +3,7 @@ import {
   Inject,
   ForbiddenException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
@@ -18,6 +19,8 @@ import {
   TenantSettingsResponseDto,
   UpdateTenantSettingsDto,
 } from './dto/tenant-settings.dto';
+import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
+import { invalidateTenantStorefrontHtmlCache } from '@Common/utils/invalidate-tenant-storefront-html-cache.util';
 
 const CURRENCY_FEATURE_SLUG = 'currency_configuration';
 
@@ -26,6 +29,8 @@ export class AdminSettingsService {
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
     private readonly tenantDomainCache: TenantDomainCacheService,
+    @Optional()
+    private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
   ) {}
 
   async getSettings(tenantId: number): Promise<TenantSettingsResponseDto> {
@@ -69,6 +74,7 @@ export class AdminSettingsService {
     }
 
     this.tenantDomainCache.invalidate(tenant.domain_identifier);
+    invalidateTenantStorefrontHtmlCache(this.htmlCacheInvalidation, tenantId);
 
     return {
       currencyCode: normalizeCurrencyCode(tenant.currency_code ?? DEFAULT_CURRENCY_CODE),

@@ -1,10 +1,12 @@
-import { BadRequestException, Injectable, Inject, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Inject, Logger, Optional } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
 import { NavigationItemDto } from './dto/save-navigation.dto';
 import { logLifecycleAction } from '@Common/utils/lifecycle-log.util';
 import { TenantOwnershipService } from '@Common/services/tenant-ownership.service';
+import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
+import { invalidateTenantStorefrontHtmlCache } from '@Common/utils/invalidate-tenant-storefront-html-cache.util';
 
 export const STOREFRONT_NAV_KEY = 'storefront_nav_v1';
 
@@ -15,6 +17,8 @@ export class AdminNavigationService {
   constructor(
     @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
     private readonly ownership: TenantOwnershipService,
+    @Optional()
+    private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
   ) {}
 
   async getNavigation(tenantId: number) {
@@ -64,6 +68,7 @@ export class AdminNavigationService {
       .execute();
 
     logLifecycleAction(this.logger, 'navigation', 'update', STOREFRONT_NAV_KEY, tenantId);
+    invalidateTenantStorefrontHtmlCache(this.htmlCacheInvalidation, tenantId);
     return this.getNavigation(tenantId);
   }
 

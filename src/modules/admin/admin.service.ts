@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
@@ -33,6 +34,8 @@ import { normalizePagination, buildPaginationMeta } from '@Common/query/paginati
 import { resolveSort } from '@Common/query/sorting.util';
 import { applySearchFilter } from '@Common/query/search.util';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
+import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
+import { invalidateTenantStorefrontHtmlCache } from '@Common/utils/invalidate-tenant-storefront-html-cache.util';
 
 type TenantRow = {
   id: number;
@@ -60,6 +63,8 @@ export class AdminService {
     @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
     private readonly rolesLookup: RolesLookupService,
     private readonly tenantDomainCache: TenantDomainCacheService,
+    @Optional()
+    private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
   ) {}
 
   // ==================== TENANT MANAGEMENT ====================
@@ -407,6 +412,7 @@ export class AdminService {
     }
 
     this.tenantDomainCache.invalidateByTenantId(tenantId);
+    invalidateTenantStorefrontHtmlCache(this.htmlCacheInvalidation, tenantId);
 
     return this.getTenantFeatures(tenantId);
   }

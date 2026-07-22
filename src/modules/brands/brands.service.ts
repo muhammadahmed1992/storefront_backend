@@ -12,6 +12,7 @@ import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecyc
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
 import { invalidateBrandHtmlCache } from '@Common/utils/invalidate-brand-html-cache.util';
+import { invalidateHomepageHtmlCache } from '@Common/utils/invalidate-homepage-cache.util';
 
 @Injectable()
 export class BrandsService {
@@ -56,6 +57,8 @@ export class BrandsService {
         { entity: 'brand' },
       );
       logLifecycleAction(this.logger, 'brand', 'create', created.id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, _tenantId);
+      invalidateBrandHtmlCache(this.htmlCacheInvalidation, _tenantId, created.slug);
       return created;
     } catch (error) {
       logTransactionFailure(this.logger, 'brand', 'create', error);
@@ -76,6 +79,7 @@ export class BrandsService {
         throw new NotFoundException(`Brand with ID ${id} not found`);
       }
       logLifecycleAction(this.logger, 'brand', 'update', id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, tenantId);
       invalidateBrandHtmlCache(this.htmlCacheInvalidation, tenantId, existing.slug);
       if (updated.slug && updated.slug !== existing.slug) {
         invalidateBrandHtmlCache(this.htmlCacheInvalidation, tenantId, updated.slug);
@@ -93,6 +97,7 @@ export class BrandsService {
       throw new NotFoundException(`Brand with ID ${id} not found`);
     }
     logLifecycleAction(this.logger, 'brand', 'archive', id, this.tenantId);
+    invalidateHomepageHtmlCache(this.htmlCacheInvalidation, _tenantId);
     invalidateBrandHtmlCache(this.htmlCacheInvalidation, _tenantId, archived.slug);
     return archived;
   }
@@ -118,6 +123,7 @@ export class BrandsService {
         throw new NotFoundException(`Brand with ID ${id} not found`);
       }
       logLifecycleAction(this.logger, 'brand', 'restore', id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       invalidateBrandHtmlCache(this.htmlCacheInvalidation, this.tenantId, restored.slug);
       return restored;
     } catch (error) {

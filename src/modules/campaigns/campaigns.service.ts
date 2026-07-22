@@ -47,9 +47,10 @@ import { roundMoney } from '../products/utils/pricing.util';
 import { generateSlug } from '../products/utils/slug.util';
 import { ProductsService } from '../products/products.service';
 import { ProductListQueryDto } from '../products/dto/product-list-query.dto';
+import { CategoriesService } from '../categories/categories.service';
+import { BrandsService } from '../brands/brands.service';
 import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
-import { invalidateHomepageHtmlCache } from '@Common/utils/invalidate-homepage-cache.util';
-import { invalidateCampaignHtmlCache } from '@Common/utils/invalidate-campaign-html-cache.util';
+import { invalidateCampaignStorefrontHtmlCache } from '@Common/utils/invalidate-campaign-html-cache.util';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
 
@@ -79,9 +80,36 @@ export class CampaignsService extends BaseRepository {
     @Inject(forwardRef(() => ProductsService))
     private readonly productsService: ProductsService,
     @Optional()
+    private readonly categoriesService?: CategoriesService,
+    @Optional()
+    private readonly brandsService?: BrandsService,
+    @Optional()
     private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
   ) {
     super(db);
+  }
+
+  private async invalidateCampaignHtmlPages(
+    campaign: CampaignResponseDto,
+    options: { previousSlug?: string | null } = {},
+  ): Promise<void> {
+    await invalidateCampaignStorefrontHtmlCache(
+      this.htmlCacheInvalidation,
+      this.tenantId,
+      {
+        slug: campaign.slug,
+        targetType: campaign.targetType,
+        categoryIds: campaign.categoryIds,
+        brandIds: campaign.brandIds,
+        productIds: campaign.productIds,
+      },
+      {
+        categoriesService: this.categoriesService,
+        brandsService: this.brandsService,
+        productsService: this.productsService,
+      },
+      options,
+    );
   }
 
   private mapToResponse(row: any, targets: CampaignTargetIds): CampaignResponseDto {
@@ -502,9 +530,8 @@ export class CampaignsService extends BaseRepository {
       );
 
       logLifecycleAction(this.logger, 'campaign', 'create', campaign.id, this.tenantId);
-      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       const created = await this.findById(campaign.id);
-      invalidateCampaignHtmlCache(this.htmlCacheInvalidation, this.tenantId, created.slug);
+      await this.invalidateCampaignHtmlPages(created);
       return created;
     } catch (error) {
       logTransactionFailure(this.logger, 'campaign', 'create', error);
@@ -606,12 +633,11 @@ export class CampaignsService extends BaseRepository {
       );
 
       logLifecycleAction(this.logger, 'campaign', 'update', id, this.tenantId);
-      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
-      invalidateCampaignHtmlCache(this.htmlCacheInvalidation, this.tenantId, existing.slug);
-      if (slug !== existing.slug) {
-        invalidateCampaignHtmlCache(this.htmlCacheInvalidation, this.tenantId, slug);
-      }
-      return this.findById(id);
+      const updated = await this.findById(id);
+      await this.invalidateCampaignHtmlPages(updated, {
+        previousSlug: existing.slug !== updated.slug ? existing.slug : undefined,
+      });
+      return updated;
     } catch (error) {
       logTransactionFailure(this.logger, 'campaign', 'update', error);
       throw error;
@@ -636,8 +662,7 @@ export class CampaignsService extends BaseRepository {
     }
 
     logLifecycleAction(this.logger, 'campaign', 'archive', id, this.tenantId);
-    invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
-    invalidateCampaignHtmlCache(this.htmlCacheInvalidation, this.tenantId, existing.slug);
+    await this.invalidateCampaignHtmlPages(existing);
     return this.findById(id);
   }
 
@@ -672,9 +697,8 @@ export class CampaignsService extends BaseRepository {
       );
 
       logLifecycleAction(this.logger, 'campaign', 'restore', id, this.tenantId);
-      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       const restored = await this.findById(id);
-      invalidateCampaignHtmlCache(this.htmlCacheInvalidation, this.tenantId, restored.slug);
+      await this.invalidateCampaignHtmlPages(restored);
       return restored;
     } catch (error) {
       logTransactionFailure(this.logger, 'campaign', 'restore', error);

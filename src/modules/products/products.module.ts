@@ -7,9 +7,10 @@ import { ProductsRepository } from './products.repository';
 import { VariantsRepository } from './variants.repository';
 import { AttributeValueResolverService } from './services/attribute-value-resolver.service';
 import { CategoriesModule } from '../categories/categories.module';
+import { BrandsModule } from '../brands/brands.module';
 
 @Module({
-  imports: [CategoriesModule],
+  imports: [CategoriesModule, BrandsModule],
   controllers: [ProductsController, VariantsController],
   providers: [
     ProductsService,

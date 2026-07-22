@@ -34,3 +34,20 @@ export function buildCategoryProductsParsedQuery(
     search: undefined,
   };
 }
+
+/** Default first-paint brand listing query (matches storefront DEFAULT_PAGE_SIZE = 12). */
+export function buildBrandProductsParsedQuery(
+  brandId: number,
+  options: { page?: number; pageSize?: number } = {},
+): ParsedQuery {
+  return {
+    page: options.page ?? 1,
+    pageSize: options.pageSize ?? 12,
+    where: {
+      and: [{ field: 'brandId', operator: 'eq', value: brandId }],
+      or: [],
+    },
+    orderBy: { field: 'created_at', direction: 'desc' },
+    search: undefined,
+  };
+}

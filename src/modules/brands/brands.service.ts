@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { BrandsRepository } from './brands.repository';
 import { CreateBrandDto } from './dto/create-brand.dto';
 import { UpdateBrandDto } from './dto/update-brand.dto';
@@ -10,12 +10,18 @@ import { runDbOperation } from '@Common/utils/database-error.util';
 import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
+import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
+import { invalidateBrandHtmlCache } from '@Common/utils/invalidate-brand-html-cache.util';
 
 @Injectable()
 export class BrandsService {
   private readonly logger = new Logger(BrandsService.name);
 
-  constructor(private readonly repository: BrandsRepository) {}
+  constructor(
+    private readonly repository: BrandsRepository,
+    @Optional()
+    private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
+  ) {}
 
   private get tenantId(): number | undefined {
     return tenantLocalStorage.getStore()?.id;
@@ -70,6 +76,10 @@ export class BrandsService {
         throw new NotFoundException(`Brand with ID ${id} not found`);
       }
       logLifecycleAction(this.logger, 'brand', 'update', id, this.tenantId);
+      invalidateBrandHtmlCache(this.htmlCacheInvalidation, tenantId, existing.slug);
+      if (updated.slug && updated.slug !== existing.slug) {
+        invalidateBrandHtmlCache(this.htmlCacheInvalidation, tenantId, updated.slug);
+      }
       return updated;
     } catch (error) {
       logTransactionFailure(this.logger, 'brand', 'update', error);
@@ -83,6 +93,7 @@ export class BrandsService {
       throw new NotFoundException(`Brand with ID ${id} not found`);
     }
     logLifecycleAction(this.logger, 'brand', 'archive', id, this.tenantId);
+    invalidateBrandHtmlCache(this.htmlCacheInvalidation, _tenantId, archived.slug);
     return archived;
   }
 
@@ -107,6 +118,7 @@ export class BrandsService {
         throw new NotFoundException(`Brand with ID ${id} not found`);
       }
       logLifecycleAction(this.logger, 'brand', 'restore', id, this.tenantId);
+      invalidateBrandHtmlCache(this.htmlCacheInvalidation, this.tenantId, restored.slug);
       return restored;
     } catch (error) {
       logTransactionFailure(this.logger, 'brand', 'restore', error);

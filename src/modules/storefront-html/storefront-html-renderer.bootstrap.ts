@@ -4,6 +4,7 @@ import { PageRendererRegistry } from './rendering/page-renderer.registry';
 import { StubStorefrontPageRenderer } from './rendering/renderers/stub-page.renderer';
 import { HomePageRenderer } from './rendering/renderers/home-page.renderer';
 import { CategoryPageRenderer } from './rendering/renderers/category-page.renderer';
+import { BrandPageRenderer } from './rendering/renderers/brand-page.renderer';
 
 @Injectable()
 export class StorefrontHtmlRendererBootstrap implements OnModuleInit {
@@ -11,14 +12,20 @@ export class StorefrontHtmlRendererBootstrap implements OnModuleInit {
     private readonly registry: PageRendererRegistry,
     private readonly homePageRenderer: HomePageRenderer,
     private readonly categoryPageRenderer: CategoryPageRenderer,
+    private readonly brandPageRenderer: BrandPageRenderer,
   ) {}
 
   onModuleInit() {
     this.registry.register(this.homePageRenderer);
     this.registry.register(this.categoryPageRenderer);
+    this.registry.register(this.brandPageRenderer);
 
     for (const pageType of Object.values(StorefrontPageType)) {
-      if (pageType === StorefrontPageType.HOME || pageType === StorefrontPageType.CATEGORY) {
+      if (
+        pageType === StorefrontPageType.HOME
+        || pageType === StorefrontPageType.CATEGORY
+        || pageType === StorefrontPageType.BRAND
+      ) {
         continue;
       }
       this.registry.register(new StubStorefrontPageRenderer(pageType));

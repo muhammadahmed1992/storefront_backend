@@ -21,6 +21,10 @@ export function categoryListingPath(slug: string): string {
   return slug ? `/categories/${encodeURIComponent(slug)}` : '/categories';
 }
 
+export function brandListingPath(slug: string): string {
+  return slug ? `/brands/${encodeURIComponent(slug)}` : '/brands';
+}
+
 export function campaignDetailPath(slug: string): string {
   return slug ? `/campaigns/${encodeURIComponent(slug)}` : '/campaigns';
 }

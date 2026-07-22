@@ -30,7 +30,11 @@ import { invalidateHomepageHtmlCache } from '@Common/utils/invalidate-homepage-c
 import {
   invalidateCategoryHtmlCacheForCategoryId,
 } from '@Common/utils/invalidate-category-html-cache.util';
+import {
+  invalidateBrandHtmlCacheForBrandId,
+} from '@Common/utils/invalidate-brand-html-cache.util';
 import { CategoriesService } from '@Modules/categories/categories.service';
+import { BrandsService } from '@Modules/brands/brands.service';
 
 @Injectable()
 export class ProductsService {
@@ -45,6 +49,8 @@ export class ProductsService {
     private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
     @Optional()
     private readonly categoriesService?: CategoriesService,
+    @Optional()
+    private readonly brandsService?: BrandsService,
   ) {}
 
   private get tenantId(): number {
@@ -63,6 +69,15 @@ export class ProductsService {
       this.tenantId,
       this.categoriesService,
       categoryId,
+    );
+  }
+
+  private invalidateProductBrandHtmlCache(brandId: number | null | undefined): void {
+    void invalidateBrandHtmlCacheForBrandId(
+      this.htmlCacheInvalidation,
+      this.tenantId,
+      this.brandsService,
+      brandId,
     );
   }
 
@@ -85,6 +100,7 @@ export class ProductsService {
       logLifecycleAction(this.logger, 'product', 'create', id, this.tenantId);
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       this.invalidateProductCategoryHtmlCache(dto.categoryId);
+      this.invalidateProductBrandHtmlCache(dto.brandId);
       return this.findOne(id);
     } catch (error) {
       logTransactionFailure(this.logger, 'product', 'create', error);
@@ -127,6 +143,7 @@ export class ProductsService {
     }
 
     const productCategoryId = dto.categoryId ?? existing.category_id;
+    const productBrandId = dto.brandId ?? existing.brand_id;
 
     if (dto.ingredients !== undefined) {
       await this.assertIngredients(dto.ingredients);
@@ -150,6 +167,10 @@ export class ProductsService {
       this.invalidateProductCategoryHtmlCache(productCategoryId);
       if (dto.categoryId && dto.categoryId !== existing.category_id) {
         this.invalidateProductCategoryHtmlCache(existing.category_id);
+      }
+      this.invalidateProductBrandHtmlCache(productBrandId);
+      if (dto.brandId && dto.brandId !== existing.brand_id) {
+        this.invalidateProductBrandHtmlCache(existing.brand_id);
       }
       return this.findOne(id);
     } catch (error) {
@@ -228,6 +249,7 @@ export class ProductsService {
     logLifecycleAction(this.logger, 'product', 'archive', id, this.tenantId);
     invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
     this.invalidateProductCategoryHtmlCache(existing?.category_id);
+    this.invalidateProductBrandHtmlCache(existing?.brand_id);
     return this.findOne(id, { includeArchived: true });
   }
 
@@ -261,6 +283,7 @@ export class ProductsService {
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       const restoredProduct = await this.findOne(id);
       this.invalidateProductCategoryHtmlCache(restoredProduct?.categoryId);
+      this.invalidateProductBrandHtmlCache(restoredProduct?.brandId);
       return restoredProduct;
     } catch (error) {
       logTransactionFailure(this.logger, 'product', 'restore', error);

@@ -13,6 +13,8 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { Request, Response, NextFunction } from 'express';
 import { TenantContextMiddleware } from './data-access/tenant-context/tenant-context.middleware';
+import { StorefrontHtmlMiddleware } from './modules/storefront-html/storefront-html.middleware';
+import { isStorefrontHtmlRoute } from './modules/storefront-html/routes/storefront-route.resolver';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -37,6 +39,20 @@ async function bootstrap() {
     const tenantMiddleware = app.get(TenantContextMiddleware);
     app.use((req: Request, res: Response, next: NextFunction) => {
       void tenantMiddleware.use(req, res, next);
+    });
+
+    // Cacheable storefront HTML (except home — dedicated controller). Nest 11 middleware
+    // wildcards miss nested paths such as /categories/:slug.
+    const storefrontHtmlMiddleware = app.get(StorefrontHtmlMiddleware);
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.method !== 'GET') {
+        return next();
+      }
+      const pathname = (req.path || '/').split('?')[0] || '/';
+      if (pathname === '/' || !isStorefrontHtmlRoute(pathname)) {
+        return next();
+      }
+      void storefrontHtmlMiddleware.use(req, res, next);
     });
 
     // 1b. Serve uploaded files (matches legacy /uploads/* paths)

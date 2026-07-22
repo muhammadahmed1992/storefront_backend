@@ -14,6 +14,7 @@ import { TenantOwnershipService } from '@Common/services/tenant-ownership.servic
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
 import { invalidateHomepageHtmlCache } from '@Common/utils/invalidate-homepage-cache.util';
+import { invalidateCategoryHtmlCache } from '@Common/utils/invalidate-category-html-cache.util';
 
 export interface CategoryTree {
   id: number;
@@ -89,6 +90,7 @@ export class CategoriesService {
       );
       logLifecycleAction(this.logger, 'category', 'create', created.id, this.tenantId);
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, tenantId);
+      invalidateCategoryHtmlCache(this.htmlCacheInvalidation, tenantId, created.slug);
       return created;
     } catch (error) {
       logTransactionFailure(this.logger, 'category', 'create', error);
@@ -126,6 +128,10 @@ export class CategoriesService {
       }
       logLifecycleAction(this.logger, 'category', 'update', id, this.tenantId);
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, tenantId);
+      invalidateCategoryHtmlCache(this.htmlCacheInvalidation, tenantId, existing.slug);
+      if (updated.slug && updated.slug !== existing.slug) {
+        invalidateCategoryHtmlCache(this.htmlCacheInvalidation, tenantId, updated.slug);
+      }
       return updated;
     } catch (error) {
       logTransactionFailure(this.logger, 'category', 'update', error);
@@ -145,6 +151,7 @@ export class CategoriesService {
     }
     logLifecycleAction(this.logger, 'category', 'archive', id, this.tenantId);
     invalidateHomepageHtmlCache(this.htmlCacheInvalidation, tenantId);
+    invalidateCategoryHtmlCache(this.htmlCacheInvalidation, tenantId, archived.slug);
     return archived;
   }
 
@@ -170,6 +177,7 @@ export class CategoriesService {
       }
       logLifecycleAction(this.logger, 'category', 'restore', id, this.tenantId);
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
+      invalidateCategoryHtmlCache(this.htmlCacheInvalidation, this.tenantId, restored.slug);
       return restored;
     } catch (error) {
       logTransactionFailure(this.logger, 'category', 'restore', error);

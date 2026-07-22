@@ -106,7 +106,10 @@ export class CategoriesRepository extends BaseRepository {
     query = applyCatalogLifecycleFilter(query, 'active');
 
     const row = await query.executeTakeFirst();
-    return row ? toCatalogResponse(row) : undefined;
+    if (!row) return undefined;
+
+    const brandIds = await this.findBrandIds(row.id);
+    return { ...toCatalogResponse(row), brandIds };
   }
 
   async findChildren(parentId: number, status: CatalogLifecycleStatus = 'active') {

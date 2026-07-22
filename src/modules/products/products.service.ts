@@ -27,6 +27,10 @@ import { ProductAttributeDto } from './dto/product-attribute.dto';
 import { ProductIngredientDto } from './dto/product-ingredient.dto';
 import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
 import { invalidateHomepageHtmlCache } from '@Common/utils/invalidate-homepage-cache.util';
+import {
+  invalidateCategoryHtmlCacheForCategoryId,
+} from '@Common/utils/invalidate-category-html-cache.util';
+import { CategoriesService } from '@Modules/categories/categories.service';
 
 @Injectable()
 export class ProductsService {
@@ -39,6 +43,8 @@ export class ProductsService {
     @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
     @Optional()
     private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
+    @Optional()
+    private readonly categoriesService?: CategoriesService,
   ) {}
 
   private get tenantId(): number {
@@ -49,6 +55,15 @@ export class ProductsService {
 
   private get discountsEnabled(): boolean {
     return isDiscountsEnabledForTenant();
+  }
+
+  private invalidateProductCategoryHtmlCache(categoryId: number | null | undefined): void {
+    void invalidateCategoryHtmlCacheForCategoryId(
+      this.htmlCacheInvalidation,
+      this.tenantId,
+      this.categoriesService,
+      categoryId,
+    );
   }
 
   async create(dto: CreateProductDto) {
@@ -69,6 +84,7 @@ export class ProductsService {
       );
       logLifecycleAction(this.logger, 'product', 'create', id, this.tenantId);
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
+      this.invalidateProductCategoryHtmlCache(dto.categoryId);
       return this.findOne(id);
     } catch (error) {
       logTransactionFailure(this.logger, 'product', 'create', error);
@@ -131,6 +147,10 @@ export class ProductsService {
       );
       logLifecycleAction(this.logger, 'product', 'update', id, this.tenantId);
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
+      this.invalidateProductCategoryHtmlCache(productCategoryId);
+      if (dto.categoryId && dto.categoryId !== existing.category_id) {
+        this.invalidateProductCategoryHtmlCache(existing.category_id);
+      }
       return this.findOne(id);
     } catch (error) {
       logTransactionFailure(this.logger, 'product', 'update', error);
@@ -200,12 +220,14 @@ export class ProductsService {
   }
 
   async archive(id: number) {
+    const existing = await this.repository.findProductRow(id);
     const archivedId = await this.repository.archive(id);
     if (!archivedId) {
       throw new NotFoundException(`Product ${id} not found`);
     }
     logLifecycleAction(this.logger, 'product', 'archive', id, this.tenantId);
     invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
+    this.invalidateProductCategoryHtmlCache(existing?.category_id);
     return this.findOne(id, { includeArchived: true });
   }
 
@@ -237,7 +259,9 @@ export class ProductsService {
       }
       logLifecycleAction(this.logger, 'product', 'restore', id, this.tenantId);
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
-      return this.findOne(id);
+      const restoredProduct = await this.findOne(id);
+      this.invalidateProductCategoryHtmlCache(restoredProduct?.categoryId);
+      return restoredProduct;
     } catch (error) {
       logTransactionFailure(this.logger, 'product', 'restore', error);
       throw error;

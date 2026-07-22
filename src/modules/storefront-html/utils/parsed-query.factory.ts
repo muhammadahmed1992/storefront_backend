@@ -17,3 +17,20 @@ export function buildParsedQuery(options: {
     search: undefined,
   };
 }
+
+/** Default first-paint category listing query (matches storefront DEFAULT_PAGE_SIZE = 12). */
+export function buildCategoryProductsParsedQuery(
+  categoryId: number,
+  options: { page?: number; pageSize?: number } = {},
+): ParsedQuery {
+  return {
+    page: options.page ?? 1,
+    pageSize: options.pageSize ?? 12,
+    where: {
+      and: [{ field: 'categoryId', operator: 'eq', value: categoryId }],
+      or: [],
+    },
+    orderBy: { field: 'created_at', direction: 'desc' },
+    search: undefined,
+  };
+}

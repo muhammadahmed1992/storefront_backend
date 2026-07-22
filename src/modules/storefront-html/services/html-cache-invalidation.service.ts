@@ -11,7 +11,7 @@ import { HtmlCacheService } from './html-cache.service';
 
 /**
  * Explicit HTML cache invalidation API.
- * Wiring to CRUD mutations is deferred to later phases.
+ * Home cache is wired from product/category/campaign CRUD (Phase 11.2).
  */
 @Injectable()
 export class HtmlCacheInvalidationService {

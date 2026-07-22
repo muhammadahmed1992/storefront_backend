@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, Optional } from '@nestjs/common';
 import { ProductsRepository, ResolvedVariantAttribute } from './products.repository';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -30,6 +25,8 @@ import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecyc
 import { TenantOwnershipService } from '@Common/services/tenant-ownership.service';
 import { ProductAttributeDto } from './dto/product-attribute.dto';
 import { ProductIngredientDto } from './dto/product-ingredient.dto';
+import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
+import { invalidateHomepageHtmlCache } from '@Common/utils/invalidate-homepage-cache.util';
 
 @Injectable()
 export class ProductsService {
@@ -40,6 +37,8 @@ export class ProductsService {
     private readonly attributeResolver: AttributeValueResolverService,
     private readonly ownership: TenantOwnershipService,
     @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
+    @Optional()
+    private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
   ) {}
 
   private get tenantId(): number {
@@ -69,6 +68,7 @@ export class ProductsService {
         { entity: 'product' },
       );
       logLifecycleAction(this.logger, 'product', 'create', id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       return this.findOne(id);
     } catch (error) {
       logTransactionFailure(this.logger, 'product', 'create', error);
@@ -130,6 +130,7 @@ export class ProductsService {
         { entity: 'product' },
       );
       logLifecycleAction(this.logger, 'product', 'update', id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       return this.findOne(id);
     } catch (error) {
       logTransactionFailure(this.logger, 'product', 'update', error);
@@ -204,6 +205,7 @@ export class ProductsService {
       throw new NotFoundException(`Product ${id} not found`);
     }
     logLifecycleAction(this.logger, 'product', 'archive', id, this.tenantId);
+    invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
     return this.findOne(id, { includeArchived: true });
   }
 
@@ -234,6 +236,7 @@ export class ProductsService {
         throw new NotFoundException(`Product ${id} not found`);
       }
       logLifecycleAction(this.logger, 'product', 'restore', id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       return this.findOne(id);
     } catch (error) {
       logTransactionFailure(this.logger, 'product', 'restore', error);

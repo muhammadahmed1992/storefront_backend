@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { Kysely, Transaction } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
@@ -45,6 +46,8 @@ import { roundMoney } from '../products/utils/pricing.util';
 import { generateSlug } from '../products/utils/slug.util';
 import { ProductsService } from '../products/products.service';
 import { ProductListQueryDto } from '../products/dto/product-list-query.dto';
+import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
+import { invalidateHomepageHtmlCache } from '@Common/utils/invalidate-homepage-cache.util';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
 
@@ -72,6 +75,8 @@ export class CampaignsService extends BaseRepository {
     private readonly ownership: TenantOwnershipService,
     private readonly repository: CampaignsRepository,
     private readonly productsService: ProductsService,
+    @Optional()
+    private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
   ) {
     super(db);
   }
@@ -407,6 +412,7 @@ export class CampaignsService extends BaseRepository {
       );
 
       logLifecycleAction(this.logger, 'campaign', 'create', campaign.id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       return this.findById(campaign.id);
     } catch (error) {
       logTransactionFailure(this.logger, 'campaign', 'create', error);
@@ -508,6 +514,7 @@ export class CampaignsService extends BaseRepository {
       );
 
       logLifecycleAction(this.logger, 'campaign', 'update', id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       return this.findById(id);
     } catch (error) {
       logTransactionFailure(this.logger, 'campaign', 'update', error);
@@ -531,6 +538,7 @@ export class CampaignsService extends BaseRepository {
     }
 
     logLifecycleAction(this.logger, 'campaign', 'archive', id, this.tenantId);
+    invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
     return this.findById(id);
   }
 
@@ -565,6 +573,7 @@ export class CampaignsService extends BaseRepository {
       );
 
       logLifecycleAction(this.logger, 'campaign', 'restore', id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       return this.findById(id);
     } catch (error) {
       logTransactionFailure(this.logger, 'campaign', 'restore', error);

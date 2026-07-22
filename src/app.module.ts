@@ -15,6 +15,7 @@ import { CampaignsModule } from './modules/campaigns/campaigns.module';
 import { PromotionsModule } from './modules/promotions/promotions.module';
 import { StorefrontModule } from './modules/storefront/storefront.module';
 import { StorefrontHtmlModule } from './modules/storefront-html/storefront-html.module';
+import { StorefrontHtmlCacheModule } from './modules/storefront-html/storefront-html-cache.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { CommonModule } from './common/common.module';
 import { validate } from './config/env.validation';
@@ -40,6 +41,7 @@ import { validate } from './config/env.validation';
     CampaignsModule,
     PromotionsModule,
     StorefrontModule,
+    StorefrontHtmlCacheModule,
     StorefrontHtmlModule,
     OrdersModule,
   ],

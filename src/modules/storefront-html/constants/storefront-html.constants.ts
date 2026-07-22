@@ -1,6 +1,6 @@
 import { RequestMethod } from '@nestjs/common';
 
-/** Routes excluded from the global `/api` prefix when server HTML is enabled. */
+/** Legacy route list — HTML is served via StorefrontHtmlMiddleware, not prefix excludes. */
 export const STOREFRONT_HTML_ROUTE_EXCLUDES = [
   { path: '', method: RequestMethod.GET },
   { path: 'products', method: RequestMethod.GET },

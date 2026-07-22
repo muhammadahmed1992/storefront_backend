@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Optional, Logger } from '@nestjs/common';
 import { CategoriesRepository } from './categories.repository';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
@@ -12,6 +12,8 @@ import { assertNotArchived, assertRestorable } from '@Common/utils/lifecycle-gua
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
 import { TenantOwnershipService } from '@Common/services/tenant-ownership.service';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
+import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
+import { invalidateHomepageHtmlCache } from '@Common/utils/invalidate-homepage-cache.util';
 
 export interface CategoryTree {
   id: number;
@@ -33,6 +35,8 @@ export class CategoriesService {
   constructor(
     private readonly repository: CategoriesRepository,
     private readonly ownership: TenantOwnershipService,
+    @Optional()
+    private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
   ) {}
 
   private get tenantId(): number | undefined {
@@ -84,6 +88,7 @@ export class CategoriesService {
         { entity: 'category' },
       );
       logLifecycleAction(this.logger, 'category', 'create', created.id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, tenantId);
       return created;
     } catch (error) {
       logTransactionFailure(this.logger, 'category', 'create', error);
@@ -120,6 +125,7 @@ export class CategoriesService {
         throw new NotFoundException(`Category with ID ${id} not found`);
       }
       logLifecycleAction(this.logger, 'category', 'update', id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, tenantId);
       return updated;
     } catch (error) {
       logTransactionFailure(this.logger, 'category', 'update', error);
@@ -138,6 +144,7 @@ export class CategoriesService {
       throw new NotFoundException(`Category with ID ${id} not found`);
     }
     logLifecycleAction(this.logger, 'category', 'archive', id, this.tenantId);
+    invalidateHomepageHtmlCache(this.htmlCacheInvalidation, tenantId);
     return archived;
   }
 
@@ -162,6 +169,7 @@ export class CategoriesService {
         throw new NotFoundException(`Category with ID ${id} not found`);
       }
       logLifecycleAction(this.logger, 'category', 'restore', id, this.tenantId);
+      invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       return restored;
     } catch (error) {
       logTransactionFailure(this.logger, 'category', 'restore', error);

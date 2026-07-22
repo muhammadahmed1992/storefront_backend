@@ -1,28 +1,37 @@
-import { Module } from '@nestjs/common';
-import { StorefrontHtmlController } from './storefront-html.controller';
+import { Module, NestModule, MiddlewareConsumer, RequestMethod } from '@nestjs/common';
+import { ProductsModule } from '@Modules/products/products.module';
+import { CategoriesModule } from '@Modules/categories/categories.module';
+import { CampaignsModule } from '@Modules/campaigns/campaigns.module';
+import { AdminModule } from '@Modules/admin/admin.module';
 import { StorefrontHtmlService } from './storefront-html.service';
-import { HtmlCacheService } from './services/html-cache.service';
-import { HtmlCacheInvalidationService } from './services/html-cache-invalidation.service';
 import { HtmlRenderingService } from './services/html-rendering.service';
 import { PageRendererRegistry } from './rendering/page-renderer.registry';
 import { StorefrontHtmlRendererBootstrap } from './storefront-html-renderer.bootstrap';
+import { HomePageDataLoader } from './page-data/home-page-data.loader';
+import { HomePageTemplate } from './templates/home-page.template';
+import { HomePageRenderer } from './rendering/renderers/home-page.renderer';
+import { StorefrontHtmlMiddleware } from './storefront-html.middleware';
+import { HomePageHtmlController } from './home-page-html.controller';
 
 @Module({
-  controllers: [StorefrontHtmlController],
+  imports: [ProductsModule, CategoriesModule, CampaignsModule, AdminModule],
+  controllers: [HomePageHtmlController],
   providers: [
-    HtmlCacheService,
-    HtmlCacheInvalidationService,
     HtmlRenderingService,
     PageRendererRegistry,
     StorefrontHtmlService,
     StorefrontHtmlRendererBootstrap,
+    HomePageDataLoader,
+    HomePageTemplate,
+    HomePageRenderer,
+    StorefrontHtmlMiddleware,
   ],
-  exports: [
-    StorefrontHtmlService,
-    HtmlCacheService,
-    HtmlCacheInvalidationService,
-    HtmlRenderingService,
-    PageRendererRegistry,
-  ],
+  exports: [StorefrontHtmlService, HtmlRenderingService, PageRendererRegistry],
 })
-export class StorefrontHtmlModule {}
+export class StorefrontHtmlModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer
+      .apply(StorefrontHtmlMiddleware)
+      .forRoutes({ path: '{*splat}', method: RequestMethod.GET });
+  }
+}

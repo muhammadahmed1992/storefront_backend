@@ -6,12 +6,13 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { CorsOriginValidator } from './common/services/cors-origin.validator';
-import { ValidationPipe, Logger } from '@nestjs/common';
+import { ValidationPipe, Logger, RequestMethod } from '@nestjs/common';
 import { StripParsedQueryPipe } from './common/pipes/parse-query.pipe';
 import { parseQueryMiddleware } from './common/middleware/parse-query.middleware';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
-import { STOREFRONT_HTML_ROUTE_EXCLUDES } from './modules/storefront-html/constants/storefront-html.constants';
+import { Request, Response, NextFunction } from 'express';
+import { TenantContextMiddleware } from './data-access/tenant-context/tenant-context.middleware';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -31,6 +32,12 @@ async function bootstrap() {
 
     // Parse ParsedQuery (page, pageSize, filter, sort, search) before Nest validation.
     app.use(parseQueryMiddleware);
+
+    // Tenant resolution for all HTTP routes (Nest 11 module path wildcards miss /api/*).
+    const tenantMiddleware = app.get(TenantContextMiddleware);
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      void tenantMiddleware.use(req, res, next);
+    });
 
     // 1b. Serve uploaded files (matches legacy /uploads/* paths)
     app.useStaticAssets(join(process.cwd(), 'wwwroot'), {
@@ -62,7 +69,7 @@ async function bootstrap() {
         'health',
         'docs',
         'docs-json',
-        ...STOREFRONT_HTML_ROUTE_EXCLUDES,
+        { path: '', method: RequestMethod.GET },
       ],
     });
 

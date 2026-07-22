@@ -5,6 +5,7 @@ import {
   BadRequestException,
   Logger,
   Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { Kysely, Transaction } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
@@ -48,6 +49,7 @@ import { ProductsService } from '../products/products.service';
 import { ProductListQueryDto } from '../products/dto/product-list-query.dto';
 import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
 import { invalidateHomepageHtmlCache } from '@Common/utils/invalidate-homepage-cache.util';
+import { invalidateCampaignHtmlCache } from '@Common/utils/invalidate-campaign-html-cache.util';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
 
@@ -74,6 +76,7 @@ export class CampaignsService extends BaseRepository {
     @Inject(DATABASE_CONNECTION) db: Kysely<DB>,
     private readonly ownership: TenantOwnershipService,
     private readonly repository: CampaignsRepository,
+    @Inject(forwardRef(() => ProductsService))
     private readonly productsService: ProductsService,
     @Optional()
     private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
@@ -348,6 +351,93 @@ export class CampaignsService extends BaseRepository {
     );
   }
 
+  async findActiveSlugsAffectedByProduct(params: {
+    categoryId?: number | null;
+    brandId?: number | null;
+    productId?: number | null;
+    variantIds?: number[];
+  }): Promise<string[]> {
+    const categoryId = params.categoryId ? Number(params.categoryId) : null;
+    const brandId = params.brandId ? Number(params.brandId) : null;
+    const productId = params.productId ? Number(params.productId) : null;
+    const variantIds = dedupePositiveIntIds(params.variantIds ?? []);
+
+    let query = this.db
+      .selectFrom('marketing_campaigns as mc')
+      .select(['mc.slug'])
+      .where('mc.tenant_id', '=', this.tenantId)
+      .where('mc.deleted_at', 'is', null)
+      .where('mc.is_active', '=', true)
+      .where('mc.type', '=', 'campaign');
+
+    query = query.where((eb) => {
+      const parts = [eb('mc.target_type', '=', 'store')];
+
+      if (categoryId) {
+        parts.push(
+          eb.exists(
+            eb
+              .selectFrom('campaign_targets as ct')
+              .select('ct.id')
+              .whereRef('ct.campaign_id', '=', 'mc.id')
+              .where('ct.tenant_id', '=', this.tenantId)
+              .where('ct.target_type', '=', 'category')
+              .where('ct.target_id', '=', categoryId),
+          ),
+        );
+      }
+
+      if (brandId) {
+        parts.push(
+          eb.exists(
+            eb
+              .selectFrom('campaign_targets as ct')
+              .select('ct.id')
+              .whereRef('ct.campaign_id', '=', 'mc.id')
+              .where('ct.tenant_id', '=', this.tenantId)
+              .where('ct.target_type', '=', 'brand')
+              .where('ct.target_id', '=', brandId),
+          ),
+        );
+      }
+
+      if (productId) {
+        parts.push(
+          eb.exists(
+            eb
+              .selectFrom('campaign_targets as ct')
+              .select('ct.id')
+              .whereRef('ct.campaign_id', '=', 'mc.id')
+              .where('ct.tenant_id', '=', this.tenantId)
+              .where('ct.target_type', '=', 'product')
+              .where('ct.target_id', '=', productId),
+          ),
+        );
+      }
+
+      if (variantIds.length) {
+        parts.push(
+          eb.exists(
+            eb
+              .selectFrom('campaign_targets as ct')
+              .select('ct.id')
+              .whereRef('ct.campaign_id', '=', 'mc.id')
+              .where('ct.tenant_id', '=', this.tenantId)
+              .where('ct.target_type', '=', 'variant')
+              .where('ct.target_id', 'in', variantIds),
+          ),
+        );
+      }
+
+      return eb.or(parts);
+    });
+
+    const rows = await query.execute();
+    return rows
+      .map((row) => String(row.slug ?? '').trim())
+      .filter(Boolean);
+  }
+
   async findById(id: number): Promise<CampaignResponseDto> {
     const campaign = await this.db
       .selectFrom('marketing_campaigns')
@@ -413,7 +503,9 @@ export class CampaignsService extends BaseRepository {
 
       logLifecycleAction(this.logger, 'campaign', 'create', campaign.id, this.tenantId);
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
-      return this.findById(campaign.id);
+      const created = await this.findById(campaign.id);
+      invalidateCampaignHtmlCache(this.htmlCacheInvalidation, this.tenantId, created.slug);
+      return created;
     } catch (error) {
       logTransactionFailure(this.logger, 'campaign', 'create', error);
       throw error;
@@ -515,6 +607,10 @@ export class CampaignsService extends BaseRepository {
 
       logLifecycleAction(this.logger, 'campaign', 'update', id, this.tenantId);
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
+      invalidateCampaignHtmlCache(this.htmlCacheInvalidation, this.tenantId, existing.slug);
+      if (slug !== existing.slug) {
+        invalidateCampaignHtmlCache(this.htmlCacheInvalidation, this.tenantId, slug);
+      }
       return this.findById(id);
     } catch (error) {
       logTransactionFailure(this.logger, 'campaign', 'update', error);
@@ -523,6 +619,8 @@ export class CampaignsService extends BaseRepository {
   }
 
   async archive(id: number): Promise<CampaignResponseDto> {
+    const existing = await this.findById(id);
+
     const row = await applyNotDeleted(
       this.db
         .updateTable('marketing_campaigns')
@@ -539,6 +637,7 @@ export class CampaignsService extends BaseRepository {
 
     logLifecycleAction(this.logger, 'campaign', 'archive', id, this.tenantId);
     invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
+    invalidateCampaignHtmlCache(this.htmlCacheInvalidation, this.tenantId, existing.slug);
     return this.findById(id);
   }
 
@@ -574,7 +673,9 @@ export class CampaignsService extends BaseRepository {
 
       logLifecycleAction(this.logger, 'campaign', 'restore', id, this.tenantId);
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
-      return this.findById(id);
+      const restored = await this.findById(id);
+      invalidateCampaignHtmlCache(this.htmlCacheInvalidation, this.tenantId, restored.slug);
+      return restored;
     } catch (error) {
       logTransactionFailure(this.logger, 'campaign', 'restore', error);
       throw error;

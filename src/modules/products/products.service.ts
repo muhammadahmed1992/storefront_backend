@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, Logger, Optional } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, Optional, Inject, forwardRef } from '@nestjs/common';
 import { ProductsRepository, ResolvedVariantAttribute } from './products.repository';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -12,7 +12,6 @@ import { VariantAttributeDto } from './dto/variant-attribute.dto';
 import { AttributeValueResolverService } from './services/attribute-value-resolver.service';
 import { mapProductDetail, mapProductListItem } from './products.mapper';
 import { isReservedAttributeTypeName } from './constants/reserved-attribute-names';
-import { Inject } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
@@ -35,6 +34,10 @@ import {
 } from '@Common/utils/invalidate-brand-html-cache.util';
 import { CategoriesService } from '@Modules/categories/categories.service';
 import { BrandsService } from '@Modules/brands/brands.service';
+import { CampaignsService } from '@Modules/campaigns/campaigns.service';
+import {
+  invalidateCampaignHtmlCacheForProductImpact,
+} from '@Common/utils/invalidate-campaign-html-cache.util';
 
 @Injectable()
 export class ProductsService {
@@ -51,6 +54,9 @@ export class ProductsService {
     private readonly categoriesService?: CategoriesService,
     @Optional()
     private readonly brandsService?: BrandsService,
+    @Optional()
+    @Inject(forwardRef(() => CampaignsService))
+    private readonly campaignsService?: CampaignsService,
   ) {}
 
   private get tenantId(): number {
@@ -81,6 +87,31 @@ export class ProductsService {
     );
   }
 
+  private invalidateProductCampaignHtmlCache(
+    categoryId: number | null | undefined,
+    brandId: number | null | undefined,
+    productId: number | null | undefined,
+  ): void {
+    void (async () => {
+      let variantIds: number[] = [];
+      if (productId) {
+        const rows = await this.db
+          .selectFrom('product_variants')
+          .select('id')
+          .where('product_id', '=', productId)
+          .where('tenant_id', '=', this.tenantId)
+          .execute();
+        variantIds = rows.map((row) => Number(row.id)).filter(Boolean);
+      }
+      await invalidateCampaignHtmlCacheForProductImpact(
+        this.htmlCacheInvalidation,
+        this.tenantId,
+        this.campaignsService,
+        { categoryId, brandId, productId, variantIds },
+      );
+    })();
+  }
+
   async create(dto: CreateProductDto) {
     this.validateProductDto(dto);
     await this.assertCategoryAndBrand(dto.categoryId, dto.brandId);
@@ -101,7 +132,13 @@ export class ProductsService {
       invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
       this.invalidateProductCategoryHtmlCache(dto.categoryId);
       this.invalidateProductBrandHtmlCache(dto.brandId);
-      return this.findOne(id);
+      const created = await this.findOne(id);
+      this.invalidateProductCampaignHtmlCache(
+        created.categoryId,
+        created.brandId,
+        created.id,
+      );
+      return created;
     } catch (error) {
       logTransactionFailure(this.logger, 'product', 'create', error);
       throw error;
@@ -172,7 +209,27 @@ export class ProductsService {
       if (dto.brandId && dto.brandId !== existing.brand_id) {
         this.invalidateProductBrandHtmlCache(existing.brand_id);
       }
-      return this.findOne(id);
+      const updated = await this.findOne(id);
+      this.invalidateProductCampaignHtmlCache(
+        updated.categoryId,
+        updated.brandId,
+        updated.id,
+      );
+      if (dto.categoryId && dto.categoryId !== existing.category_id) {
+        this.invalidateProductCampaignHtmlCache(
+          existing.category_id,
+          existing.brand_id,
+          id,
+        );
+      }
+      if (dto.brandId && dto.brandId !== existing.brand_id) {
+        this.invalidateProductCampaignHtmlCache(
+          productCategoryId,
+          existing.brand_id,
+          id,
+        );
+      }
+      return updated;
     } catch (error) {
       logTransactionFailure(this.logger, 'product', 'update', error);
       throw error;
@@ -250,6 +307,11 @@ export class ProductsService {
     invalidateHomepageHtmlCache(this.htmlCacheInvalidation, this.tenantId);
     this.invalidateProductCategoryHtmlCache(existing?.category_id);
     this.invalidateProductBrandHtmlCache(existing?.brand_id);
+    this.invalidateProductCampaignHtmlCache(
+      existing?.category_id,
+      existing?.brand_id,
+      id,
+    );
     return this.findOne(id, { includeArchived: true });
   }
 
@@ -284,6 +346,11 @@ export class ProductsService {
       const restoredProduct = await this.findOne(id);
       this.invalidateProductCategoryHtmlCache(restoredProduct?.categoryId);
       this.invalidateProductBrandHtmlCache(restoredProduct?.brandId);
+      this.invalidateProductCampaignHtmlCache(
+        restoredProduct?.categoryId,
+        restoredProduct?.brandId,
+        restoredProduct?.id,
+      );
       return restoredProduct;
     } catch (error) {
       logTransactionFailure(this.logger, 'product', 'restore', error);

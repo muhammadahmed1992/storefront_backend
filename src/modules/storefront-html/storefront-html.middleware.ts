@@ -9,6 +9,7 @@ import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 import { isStorefrontHtmlRoute } from './routes/storefront-route.resolver';
 import { StorefrontHtmlService } from './storefront-html.service';
 import { STOREFRONT_HTML_ENABLED_ENV } from './constants/storefront-html.constants';
+import { sendStorefrontHtmlResponse } from './utils/storefront-html-delivery.util';
 
 const ASSET_PATH_RE = /\.(json|js|mjs|cjs|css|png|jpe?g|gif|webp|svg|ico|woff2?|map|pdf|txt)$/i;
 
@@ -70,10 +71,7 @@ export class StorefrontHtmlMiddleware implements NestMiddleware {
           tenantStore.domainIdentifier,
         );
 
-        res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.setHeader('X-Storefront-Html-Cache', result.cacheHit ? 'HIT' : 'MISS');
-        res.setHeader('X-Storefront-Html-Cache-Key', result.cacheKey);
-        res.status(200).send(result.html);
+        sendStorefrontHtmlResponse(res, result);
       });
     } catch (error) {
       if (error instanceof NotFoundException) {

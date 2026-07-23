@@ -10,6 +10,7 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { StorefrontHtmlService } from './storefront-html.service';
 import { STOREFRONT_HTML_ENABLED_ENV } from './constants/storefront-html.constants';
+import { sendStorefrontHtmlResponse } from './utils/storefront-html-delivery.util';
 
 /** Phase 11.2 — home SSR only (excluded from `/api` global prefix). */
 @ApiExcludeController()
@@ -34,9 +35,6 @@ export class HomePageHtmlController {
     const { tenantId, tenantDomain } = this.storefrontHtml.getTenantContextFromRequest();
     const result = await this.storefrontHtml.getOrRender(pathname, tenantId, tenantDomain);
 
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('X-Storefront-Html-Cache', result.cacheHit ? 'HIT' : 'MISS');
-    res.setHeader('X-Storefront-Html-Cache-Key', result.cacheKey);
-    res.status(200).send(result.html);
+    sendStorefrontHtmlResponse(res, result);
   }
 }

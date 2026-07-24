@@ -2,6 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { escapeHtml } from '@Common/utils/escape-html.util';
 import { categoryListingPath } from '../utils/storefront-path.util';
 import {
+  LISTING_SSR_GUARD_APPLY_SCRIPT,
+  LISTING_SSR_GUARD_DETECT_SCRIPT,
+} from '../utils/listing-ssr-guard.script';
+import {
   CategoryListingProductCard,
   CategoryPageData,
 } from '../page-data/category-page-data.types';
@@ -26,6 +30,7 @@ export class CategoryPageTemplate {
   <link rel="stylesheet" href="${assets}/styles/spa-pages.css">
   <script>window.__APP_CONFIG__={apiBaseUrl:${JSON.stringify(apiBaseUrl)}};</script>
   <script>window.__STOREFRONT_BOOTSTRAP__=${JSON.stringify(bootstrap)};</script>
+  <script>${LISTING_SSR_GUARD_DETECT_SCRIPT}</script>
 </head>
 <body class="bg-secondary">
 <div id="spa-header-slot"></div>
@@ -102,7 +107,8 @@ ${this.renderListing(data)}`;
       </main>
     </div>
   </div>
-</section>`;
+</section>
+<script>${LISTING_SSR_GUARD_APPLY_SCRIPT}</script>`;
   }
 
   private renderFilters(data: CategoryPageData): string {

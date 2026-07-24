@@ -4,19 +4,12 @@ import { mapBrandListingProduct } from './brand-page.mapper';
 import { RelatedProductCard } from './product-page-data.types';
 import { campaignDiscountLabel, sortStorefrontCampaigns } from './home-page.mapper';
 import { slugifySegment } from '../utils/storefront-path.util';
+import { pickDefaultVariant } from './storefront-product.mapper.util';
+
+export { pickDefaultVariant };
 
 function roundMoney(value: number): number {
   return Math.round(Number(value) * 100) / 100;
-}
-
-export function pickDefaultVariant(variants: Array<Record<string, unknown>> = []) {
-  const active = variants.filter((v) => v.isActive !== false && v.is_active !== false);
-  if (active.length === 1) return active[0];
-  const inStock = active.filter(
-    (v) => Number(v.stockQuantity ?? v.stock_quantity ?? 0) > 0,
-  );
-  if (inStock.length) return inStock[0];
-  return active[0] || null;
 }
 
 export function activeVariants(product: Record<string, unknown>) {

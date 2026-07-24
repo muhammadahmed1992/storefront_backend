@@ -3,17 +3,8 @@ import {
   slugifySegment,
 } from '../utils/storefront-path.util';
 import { mapHomeFeaturedProduct } from './home-page.mapper';
+import { pickDefaultVariant } from './storefront-product.mapper.util';
 import { CategoryFilterLink, CategoryListingProductCard } from './category-page-data.types';
-
-function pickDefaultVariant(variants: Array<Record<string, unknown>> = []) {
-  const active = variants.filter((v) => v.isActive !== false && v.is_active !== false);
-  if (active.length === 1) return active[0];
-  const inStock = active.filter(
-    (v) => Number(v.stockQuantity ?? v.stock_quantity ?? 0) > 0,
-  );
-  if (inStock.length) return inStock[0];
-  return active[0] || null;
-}
 
 export function mapCategoryListingProduct(
   product: Record<string, unknown>,

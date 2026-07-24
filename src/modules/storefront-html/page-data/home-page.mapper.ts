@@ -11,16 +11,7 @@ import {
   HomeFeaturedCategoryCard,
   HomeFeaturedProductCard,
 } from './home-page-data.types';
-
-function pickDefaultVariant(variants: Array<Record<string, unknown>> = []) {
-  const active = variants.filter((v) => v.isActive !== false && v.is_active !== false);
-  if (active.length === 1) return active[0];
-  const inStock = active.filter(
-    (v) => Number(v.stockQuantity ?? v.stock_quantity ?? 0) > 0,
-  );
-  if (inStock.length) return inStock[0];
-  return active[0] || null;
-}
+import { pickDefaultVariant } from './storefront-product.mapper.util';
 
 function resolveImageUrl(
   value: string | null | undefined,

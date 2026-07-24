@@ -1,13 +1,6 @@
 import { plainToInstance } from 'class-transformer';
-import {
-  IsEnum,
-  IsNumber,
-  IsString,
-  validateSync,
-  IsOptional,
-  Min,
-  Max,
-} from 'class-validator';
+import { IsEnum, IsNumber, IsString, validateSync, IsOptional, Min, Max, IsIn } from 'class-validator';
+import { APP_LOG_LEVELS } from './logging.config';
 
 enum Environment {
   Development = 'development',
@@ -78,6 +71,15 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   STOREFRONT_HTML_ENABLED?: string = 'false';
+
+  @IsString()
+  @IsOptional()
+  @IsIn([...APP_LOG_LEVELS])
+  LOG_LEVEL?: string;
+
+  @IsString()
+  @IsOptional()
+  LOG_DIR?: string;
 }
 
 export function validate(config: Record<string, unknown>) {

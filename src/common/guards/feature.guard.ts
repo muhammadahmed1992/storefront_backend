@@ -40,9 +40,11 @@ export class FeatureGuard implements CanActivate {
 
     if (!enabledSlugs.includes(requiredFeature)) {
       const tenantId = store?.id ?? request.tenant?.id;
-      this.logger.warn(
-        `Feature authorization denied feature="${requiredFeature}" tenantId=${tenantId ?? 'unknown'}`,
-      );
+      this.logger.warn({
+        event: 'feature_denied',
+        feature: requiredFeature,
+        tenantId: tenantId ?? null,
+      });
       throw new ForbiddenException(
         `Feature "${requiredFeature}" is not enabled for this store. Contact support to enable it.`,
       );

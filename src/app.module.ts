@@ -2,7 +2,8 @@ import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DataAccessModule } from './data-access/data-access.module';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { LoggerModule } from 'nestjs-pino';
 import { AuthModule } from '@Auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { CategoriesModule } from './modules/categories/categories.module';
@@ -19,6 +20,7 @@ import { StorefrontHtmlCacheModule } from './modules/storefront-html/storefront-
 import { OrdersModule } from './modules/orders/orders.module';
 import { CommonModule } from './common/common.module';
 import { validate } from './config/env.validation';
+import { buildLoggerParams } from './config/logging.config';
 
 @Module({
   imports: [
@@ -28,6 +30,12 @@ import { validate } from './config/env.validation';
       envFilePath: '.env',
       validate,
       cache: true,
+    }),
+    LoggerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) =>
+        buildLoggerParams(config.get<string>('NODE_ENV', 'development')),
     }),
     DataAccessModule,
     AuthModule,

@@ -120,7 +120,7 @@ function assertDomainHeaderConsistency(req: Request, domainIdentifier: string): 
 
 @Injectable()
 export class TenantContextMiddleware implements NestMiddleware {
-  private readonly logger = new Logger('TenantMiddleware');
+  private readonly logger = new Logger(TenantContextMiddleware.name);
 
   constructor(
     private readonly tenantDomainCache: TenantDomainCacheService,
@@ -133,48 +133,36 @@ export class TenantContextMiddleware implements NestMiddleware {
     req: Request,
     res: Response,
     next: NextFunction,
-    startTime: number,
-    method: string,
-    url: string,
-    ip: string | undefined,
   ) {
     try {
       const domainIdentifier = resolveDomainIdentifier(req);
       assertDomainHeaderConsistency(req, domainIdentifier);
 
-      this.logger.log(
-        `→ [${method}] ${url} | IP: ${ip} | Domain: ${domainIdentifier} (optional tenant)`,
-      );
-
       const tenant = await this.tenantDomainCache.resolve(domainIdentifier);
 
       if (!tenant) {
-        this.logger.log(
-          `○ [${method}] ${url} | No active tenant for domain — continuing without tenant context`,
-        );
+        this.logger.debug({
+          event: 'tenant_optional_skipped',
+          domain: domainIdentifier,
+          url: req.url,
+        });
         return next();
       }
 
       const store = toTenantContextStore(tenant);
       (req as any).tenant = toRequestTenant(tenant);
 
-      const duration = Date.now() - startTime;
-      this.logger.log(
-        `✓ [${method}] ${url} | Tenant: ${tenant.name} (ID: ${tenant.id}) | Duration: ${duration}ms`,
-      );
-
       return tenantLocalStorage.run(store, () => next());
-    } catch (error) {
-      this.logger.log(
-        `○ [${method}] ${url} | Optional tenant resolution failed — continuing without tenant context`,
-      );
+    } catch {
+      this.logger.debug({
+        event: 'tenant_optional_failed',
+        url: req.url,
+      });
       return next();
     }
   }
 
   async use(req: Request, res: Response, next: NextFunction) {
-    const startTime = Date.now();
-    const { method, url, ip } = req;
     const path = req.path || req.url?.split('?')[0] || '';
 
     if (isOperationalPath(path)) {
@@ -182,23 +170,15 @@ export class TenantContextMiddleware implements NestMiddleware {
     }
 
     if (isPlatformPath(path)) {
-      this.logger.log(
-        `→ [${method}] ${url} | IP: ${ip} | Platform route (tenant resolution skipped)`,
-      );
       return next();
     }
 
     if (isOptionalTenantPath(path)) {
-      return this.runWithOptionalTenant(req, res, next, startTime, method, url, ip);
+      return this.runWithOptionalTenant(req, res, next);
     }
 
     try {
       const domainIdentifier = resolveDomainIdentifier(req);
-
-      this.logger.log(
-        `→ [${method}] ${url} | IP: ${ip} | Domain: ${domainIdentifier}`,
-      );
-
       assertDomainHeaderConsistency(req, domainIdentifier);
 
       const tenant = await this.tenantDomainCache.resolve(domainIdentifier);
@@ -212,20 +192,16 @@ export class TenantContextMiddleware implements NestMiddleware {
       const store = toTenantContextStore(tenant);
       (req as any).tenant = toRequestTenant(tenant);
 
-      const duration = Date.now() - startTime;
-      this.logger.log(
-        `✓ [${method}] ${url} | Tenant: ${tenant.name} (ID: ${tenant.id}) | Features: ${tenant.enabledFeatureSlugs.length} | Duration: ${duration}ms`,
-      );
-
       tenantLocalStorage.run(store, () => next());
     } catch (error) {
-      const duration = Date.now() - startTime;
-
       if (!(error instanceof NotFoundException) && !(error instanceof ForbiddenException)) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        this.logger.error(
-          `✖ [${method}] ${url} | Status: 500 | Duration: ${duration}ms | Error: ${errorMessage}`,
-        );
+        this.logger.error({
+          event: 'tenant_resolution_failed',
+          method: req.method,
+          url: req.url,
+          message: errorMessage,
+        });
       }
 
       throw error;

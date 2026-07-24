@@ -9,8 +9,13 @@ export function logLifecycleAction(
   id: number | string,
   tenantId?: number,
 ): void {
-  const tenant = tenantId != null ? ` tenantId=${tenantId}` : '';
-  logger.log(`${entity} ${action} id=${id}${tenant}`);
+  logger.log({
+    event: 'lifecycle',
+    entity,
+    action,
+    id,
+    tenantId: tenantId ?? null,
+  });
 }
 
 export function logTransactionFailure(
@@ -20,5 +25,10 @@ export function logTransactionFailure(
   error: unknown,
 ): void {
   const message = error instanceof Error ? error.message : String(error);
-  logger.error(`${entity} ${action} transaction failed: ${message}`);
+  logger.error({
+    event: 'transaction_failure',
+    entity,
+    action,
+    message,
+  });
 }

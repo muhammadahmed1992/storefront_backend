@@ -1,96 +1,112 @@
 import { Injectable } from '@nestjs/common';
 import { escapeHtml } from '@Common/utils/escape-html.util';
-import { HomePageData } from '../page-data/home-page-data.types';
+import { HomePageData, HomeFeaturedCampaignCard, HomeFeaturedCategoryCard, HomeFeaturedProductCard } from '../page-data/home-page-data.types';
+import { renderStorefrontDocument } from './storefront-shell.helpers';
 
 @Injectable()
 export class HomePageTemplate {
   render(data: HomePageData): string {
     const { seo, assetsBaseUrl, apiBaseUrl, bootstrap } = data;
-    const assets = assetsBaseUrl.replace(/\/$/, '');
 
-    return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="${escapeHtml(seo.description)}">
-  <meta name="api-base-url" content="${escapeHtml(apiBaseUrl)}">
-  <title>${escapeHtml(seo.title)}</title>
-  <link rel="stylesheet" href="${assets}/styles/tailwind.css">
-  <link rel="stylesheet" href="${assets}/views/admin/styles/admin.css">
-  <link rel="stylesheet" href="${assets}/styles/uikit-final.css">
-  <link rel="stylesheet" href="${assets}/styles/spa-pages.css">
-  <script>window.__APP_CONFIG__={apiBaseUrl:${JSON.stringify(apiBaseUrl)}};</script>
-  <script>window.__STOREFRONT_BOOTSTRAP__=${JSON.stringify(bootstrap)};</script>
-</head>
-<body class="bg-secondary">
-<div id="spa-header-slot"></div>
-<main id="spa-outlet" class="spa-outlet" data-storefront-ssr="home">
-${this.renderOutlet(data)}
-</main>
-${this.renderFooter()}
-<cart-drawer></cart-drawer>
-<toast-notification></toast-notification>
-<script type="module" src="${assets}/config/app-config.js"></script>
-<script type="module" src="${assets}/components/cart-drawer.js"></script>
-<script type="module" src="${assets}/spa-app.js"></script>
-</body>
-</html>`;
+    return renderStorefrontDocument({
+      seo,
+      assetsBaseUrl,
+      apiBaseUrl,
+      bootstrap,
+      outletAttributes: 'data-storefront-ssr="home"',
+      outletContent: this.renderOutlet(data),
+    });
   }
 
   private renderOutlet(data: HomePageData): string {
+    const primaryCampaign = data.campaignsEnabled && data.featuredCampaigns.length
+      ? data.featuredCampaigns[0]
+      : null;
+
     return `
-${this.renderHero()}
+<div class="home-page">
+${this.renderHero(primaryCampaign)}
+${this.renderTrustBar()}
 ${this.renderCampaigns(data)}
 ${this.renderFeaturedProducts(data)}
 ${this.renderCategories(data)}
+${this.renderNewArrivals(data)}
+${this.renderPromoBlock()}
 ${this.renderRecommended(data)}
-${this.renderInquiryBanner()}`;
+${this.renderNewsletter()}
+</div>`;
   }
 
-  private renderHero(): string {
+  private renderHero(primaryCampaign: HomeFeaturedCampaignCard | null): string {
+    const image = primaryCampaign?.imageUrl || 'uikit-images/banners/main-phone.png';
+    const campaignBlock = primaryCampaign
+      ? `<a href="${escapeHtml(primaryCampaign.href)}" class="btn btn-link home-hero-cta-campaign" data-spa>${escapeHtml(primaryCampaign.discountLabel)}</a>`
+      : '';
+    const badge = primaryCampaign
+      ? `<div class="home-hero-badge vl-badge vl-badge-campaign">${escapeHtml(primaryCampaign.discountLabel)}</div>`
+      : '';
+
     return `
-<section class="mb-5 mt-5">
+<section class="home-hero vl-section" id="homeHero" aria-labelledby="homeHeroTitle">
   <div class="container">
-    <main class="card p-3">
-      <div class="row gap-x-3">
-        <aside class="lg:w-65">
-          <nav class="nav nav-col max-lg:hidden" id="homeSideNav">
-            <a class="nav-link" href="/categories" data-spa>Browse categories</a>
-            <a class="nav-link" href="/brands" data-spa>Browse brands</a>
-            <a class="nav-link" href="/products?sortBy=created_at&amp;sortDir=desc" data-spa>New arrivals</a>
-            <a class="nav-link" href="/products" data-spa>All products</a>
-          </nav>
-        </aside>
-        <div class="lg:col">
-          <div class="row gap-3">
-            <div class="md:col-9">
-              <article class="bg-primary-200 relative rounded overflow-hidden">
-                <div class="absolute top-10 left-10">
-                  <h2 class="mb-5 max-sm:text-lg">
-                    <span class="text-primary">Premium Beauty</span><br>
-                    Shop our catalog
-                  </h2>
-                  <a href="/products" class="btn btn-neutral btn-lg" data-spa>Shop now</a>
-                </div>
-                <img src="uikit-images/banners/main-phone.png" alt="Banner" class="lg:h-90 w-full rounded">
-              </article>
-            </div>
-            <div class="md:col-3">
-              <article class="rounded overflow-hidden bg-dark h-full bg-position-center bg-size-cover"
-                style="background-image:url(uikit-images/banners/man.png);">
-                <div class="bg-alpha-6 py-10 text-white text-center d-flex flex-col justify-content-between h-full">
-                  <h5 class="text-xl mb-5">Get $10 off<br>for first order</h5>
-                  <div><a href="/products" class="btn btn-outline border-white rounded-full" data-spa>Get offer</a></div>
-                </div>
-              </article>
-            </div>
-          </div>
+    <div class="home-hero-grid">
+      <div class="home-hero-copy">
+        <p class="home-hero-eyebrow type-label">Curated skincare &amp; beauty</p>
+        <h1 class="home-hero-title type-hero" id="homeHeroTitle">Discover your next essential</h1>
+        <p class="home-hero-subtitle type-body-lg">Explore dermatologist-trusted formulas, new arrivals, and exclusive offers — all in one place.</p>
+        <div class="home-hero-ctas">
+          <a href="/products" class="btn btn-primary btn-lg home-hero-cta-primary" data-spa>Shop all products</a>
+          <a href="/categories" class="btn btn-outline-primary home-hero-cta-secondary" data-spa>Browse categories</a>
+          ${campaignBlock}
         </div>
       </div>
-    </main>
+      <div class="home-hero-media">
+        <figure class="home-hero-figure">
+          <img src="${escapeHtml(image)}" alt="" class="home-hero-image" loading="eager" decoding="async">
+        </figure>
+        ${badge}
+      </div>
+    </div>
   </div>
 </section>`;
+  }
+
+  private renderTrustBar(): string {
+    const items = [
+      { title: 'Secure checkout', description: 'Encrypted payments' },
+      { title: 'Authentic products', description: 'Sourced from verified suppliers' },
+      { title: 'Fast shipping', description: 'Tracked delivery options' },
+      { title: 'Easy returns', description: 'Hassle-free policy' },
+    ];
+
+    return `
+<section class="home-trust" id="homeTrustBar" aria-label="Store benefits">
+  <div class="container">
+    <ul class="home-trust-list">
+      ${items.map((item) => `
+      <li class="home-trust-item">
+        <div>
+          <strong class="home-trust-title">${escapeHtml(item.title)}</strong>
+          <span class="home-trust-desc type-caption">${escapeHtml(item.description)}</span>
+        </div>
+      </li>`).join('')}
+    </ul>
+  </div>
+</section>`;
+  }
+
+  private renderSectionHeader(title: string, subtitle: string, href = '', linkLabel = ''): string {
+    const link = href
+      ? `<a href="${escapeHtml(href)}" class="home-section-link" data-spa>${escapeHtml(linkLabel || 'View all')}</a>`
+      : '';
+    return `
+<header class="home-section-head">
+  <div class="home-section-head-text">
+    <h2 class="home-section-title type-h2">${escapeHtml(title)}</h2>
+    <p class="home-section-subtitle section-subtitle">${escapeHtml(subtitle)}</p>
+  </div>
+  ${link}
+</header>`;
   }
 
   private renderCampaigns(data: HomePageData): string {
@@ -98,202 +114,165 @@ ${this.renderInquiryBanner()}`;
       return '';
     }
 
-    const headerExtra = data.featuredCampaigns.length >= 2
-      ? `<a href="/campaigns" class="ml-auto text-primary" data-spa>View all campaigns</a>`
-      : '';
+    const viewAll = data.featuredCampaigns.length >= 2
+      ? this.renderSectionHeader('Current offers', 'Limited-time promotions', '/campaigns', 'View all offers')
+      : this.renderSectionHeader('Current offers', 'Limited-time promotions');
 
     const cards = data.featuredCampaigns.map((c) => `
-<div class="col">
-  <article class="card h-full overflow-hidden">
-    ${c.imageUrl ? `<a href="${escapeHtml(c.href)}" data-spa><img src="${escapeHtml(c.imageUrl)}" alt="" class="w-100%" style="height:140px;object-fit:cover;"></a>` : ''}
-    <div class="p-4 d-grid gap-2">
-      <p class="text-primary mb-0" style="font-size:13px;font-weight:600;">${escapeHtml(c.discountLabel)}</p>
-      <h5 class="mb-1"><a href="${escapeHtml(c.href)}" class="text-initial text-decoration-none" data-spa>${escapeHtml(c.title)}</a></h5>
-      ${c.description ? `<p class="text-secondary mb-0" style="font-size:13px;">${escapeHtml(c.description)}</p>` : ''}
-      <a href="${escapeHtml(c.href)}" class="btn btn-neutral btn-sm mt-2" data-spa>Shop Now</a>
+<div class="home-grid-item">
+  <article class="home-campaign-card card-interactive">
+    ${c.imageUrl ? `<a href="${escapeHtml(c.href)}" class="home-campaign-media" data-spa tabindex="-1" aria-hidden="true"><img src="${escapeHtml(c.imageUrl)}" alt="" class="home-campaign-image" loading="lazy"><span class="home-campaign-badge vl-badge vl-badge-sale">${escapeHtml(c.discountLabel)}</span></a>` : ''}
+    <div class="home-campaign-body">
+      <p class="home-campaign-discount type-label">${escapeHtml(c.discountLabel)}</p>
+      <h3 class="home-campaign-title type-h4"><a href="${escapeHtml(c.href)}" class="text-initial text-decoration-none" data-spa>${escapeHtml(c.title)}</a></h3>
+      ${c.description ? `<p class="home-campaign-desc type-caption">${escapeHtml(c.description)}</p>` : ''}
+      <a href="${escapeHtml(c.href)}" class="btn btn-primary btn-sm home-campaign-cta" data-spa>Shop offer</a>
     </div>
   </article>
 </div>`).join('');
 
     return `
-<section class="pb-5" id="campaignsSection">
+<section class="home-section vl-section" id="campaignsSection" aria-labelledby="homeCampaignsTitle">
   <div class="container">
-    <header class="mb-4 d-flex align-items-center">
-      <h4 class="mb-0">Active campaigns</h4>
-      ${headerExtra}
-    </header>
-    <div class="row row-cols-1 md:row-cols-2 lg:row-cols-3 gap-4" id="campaignsGrid">
-      ${cards}
-    </div>
+    ${viewAll}
+    <div class="home-grid home-grid--campaigns" id="campaignsGrid">${cards}</div>
   </div>
 </section>`;
   }
 
-  private renderFeaturedProducts(data: HomePageData): string {
-    const deals = data.featuredProducts.slice(0, 5);
-    const dealsHtml = deals.length
-      ? deals.map((p) => `
-<div class="md:col sm:col-4 col-6 border-left">
-  <figure class="p-2">
-    <a href="${escapeHtml(p.href)}" class="d-block" data-spa><img class="rounded" src="${escapeHtml(p.imageUrl)}" alt="${escapeHtml(p.name)}" style="height:100px;width:100%;object-fit:contain;"></a>
-    <div class="px-2 py-3 text-center">
-      <p class="mb-2" style="font-size:12px;"><a href="${escapeHtml(p.href)}" class="text-secondary" data-spa>${escapeHtml(p.name.length > 30 ? `${p.name.slice(0, 30)}…` : p.name)}</a></p>
-      ${p.showDiscount
-        ? `<span class="bg-red-100 text-red px-3 py-1 d-inline-block rounded-full">-${p.discountPercent}%</span>`
-        : `<span class="text-primary">${escapeHtml(p.priceFormatted)}</span>`}
-    </div>
-  </figure>
-</div>`).join('')
-      : `<div class="col-12 p-6 text-center text-secondary">No featured products available.</div>`;
+  private renderProductCardHome(p: HomeFeaturedProductCard): string {
+    const pricing = p.mrpFormatted
+      ? `<del class="text-secondary mr-2">${escapeHtml(p.mrpFormatted)}</del><strong>${escapeHtml(p.priceFormatted)}</strong>`
+      : `<strong>${escapeHtml(p.priceFormatted)}</strong>`;
+    const disabled = p.isPurchasable ? '' : 'disabled style="opacity:.5"';
 
     return `
-<section class="pb-5">
-  <div class="container">
-    <div class="card overflow-hidden">
-      <div class="md:d-flex gap-x-0">
-        <aside class="lg:w-70 flex-shrink-0 max-lg:border-bottom">
-          <div class="p-6">
-            <header class="mb-5">
-              <h4>Featured products</h4>
-              <p class="text-secondary">Available now</p>
-            </header>
-            <div class="timer mb-5">
-              <div><span class="num" id="timerD">00</span><small>Days</small></div>
-              <div><span class="num" id="timerH">00</span><small>Hours</small></div>
-              <div><span class="num" id="timerM">00</span><small>Min</small></div>
-              <div><span class="num" id="timerS">00</span><small>Sec</small></div>
-            </div>
-          </div>
-        </aside>
-        <div class="row gap-cols-0" id="dealsRow">
-          ${dealsHtml}
-        </div>
+<div class="home-grid-item">
+  <div>
+    <a href="${escapeHtml(p.href)}" class="card hover:border-color-primary-300 overflow-hidden text-decoration-none d-block" data-spa>
+      <div class="bg-neutral-200">
+        <img src="${escapeHtml(p.imageUrl)}" class="w-100% h-55" alt="${escapeHtml(p.name)}" loading="lazy" style="object-fit:contain;">
       </div>
-    </div>
+      <div class="p-4 d-grid gap-2">
+        <div>${pricing}</div>
+        <p class="text-secondary" style="font-size:13px;">${escapeHtml(p.name)}</p>
+      </div>
+    </a>
+    <button class="btn btn-neutral w-100% mt-1 add-to-cart-btn"
+      data-id="${p.id}" data-name="${escapeHtml(p.name)}"
+      data-price="${p.price}" data-img="${escapeHtml(p.imageUrl)}" ${disabled}>
+      Add to cart
+    </button>
+  </div>
+</div>`;
+  }
+
+  private renderFeaturedProducts(data: HomePageData): string {
+    const products = data.featuredProducts.slice(0, 5);
+    const grid = products.length
+      ? products.map((p) => this.renderProductCardHome(p)).join('')
+      : '<div class="home-empty"><p class="type-caption">No products available yet.</p></div>';
+
+    return `
+<section class="home-section" id="featuredProductsSection">
+  <div class="container">
+    ${this.renderSectionHeader('Featured picks', 'Hand-selected for you')}
+    <div class="home-grid home-grid--products" id="featuredProductsGrid">${grid}</div>
   </div>
 </section>`;
   }
 
   private renderCategories(data: HomePageData): string {
-    const categoriesHtml = data.featuredCategories.length
-      ? data.featuredCategories.map((c) => `
-<div class="col">
-  <a href="${escapeHtml(c.href)}" class="card p-4 text-decoration-none d-block text-center" data-spa>
-    <strong>${escapeHtml(c.name)}</strong>
-  </a>
-</div>`).join('')
-      : `<div class="col-12 text-secondary">No categories available.</div>`;
+    const grid = data.featuredCategories.length
+      ? data.featuredCategories.map((c) => this.renderCategoryCard(c)).join('')
+      : '<div class="home-empty"><p class="type-caption">No categories available yet.</p></div>';
 
     return `
-<section class="pb-5" id="categoryHighlights">
+<section class="home-section" id="categoryHighlights">
   <div class="container">
-    <header class="mb-4 d-flex align-items-center">
-      <h4 class="mb-0">Shop by category</h4>
-      <a href="/categories" class="ml-auto text-primary" data-spa>View all</a>
-    </header>
-    <div class="row row-cols-2 md:row-cols-4 gap-4" id="categoryGrid">
-      ${categoriesHtml}
-    </div>
+    ${this.renderSectionHeader('Shop by category', 'Find what your routine needs', '/categories', 'View all categories')}
+    <div class="home-grid home-grid--categories" id="categoryGrid">${grid}</div>
   </div>
 </section>`;
   }
 
-  private renderRecommended(data: HomePageData): string {
-    const cards = data.featuredProducts.slice(0, 10);
-    const gridHtml = cards.length
-      ? cards.map((p) => `
-<div>
-  <a href="${escapeHtml(p.href)}" class="card hover:border-color-primary-300 overflow-hidden text-decoration-none d-block" data-spa>
-    <div class="bg-neutral-200">
-      <img src="${escapeHtml(p.imageUrl)}" class="w-100% h-55" alt="${escapeHtml(p.name)}" loading="lazy" style="object-fit:contain;">
+  private renderCategoryCard(c: HomeFeaturedCategoryCard): string {
+    return `
+<div class="home-grid-item">
+  <a href="${escapeHtml(c.href)}" class="home-category-card card-interactive" data-spa>
+    <div class="home-category-media">
+      <span class="home-category-fallback" aria-hidden="true">${escapeHtml(c.name.slice(0, 2).toUpperCase())}</span>
     </div>
-    <div class="p-4 d-grid gap-2">
-      <div>
-        ${p.mrpFormatted ? `<del class="text-secondary mr-2">${escapeHtml(p.mrpFormatted)}</del>` : ''}
-        <strong>${escapeHtml(p.priceFormatted)}</strong>
-      </div>
-      <p class="text-secondary" style="font-size:13px;">${escapeHtml(p.name)}</p>
-    </div>
+    <span class="home-category-name type-h4">${escapeHtml(c.name)}</span>
   </a>
-  <button class="btn btn-neutral w-100% mt-1 add-to-cart-btn"
-    data-id="${p.id}" data-name="${escapeHtml(p.name)}"
-    data-price="${p.price}" data-img="${escapeHtml(p.imageUrl)}"
-    ${p.isPurchasable ? '' : 'disabled style="opacity:.5"'}>
-    Add to cart
-  </button>
-</div>`).join('')
-      : `<div class="col-12 text-secondary p-4">No products to recommend yet.</div>`;
+</div>`;
+  }
+
+  private renderNewArrivals(data: HomePageData): string {
+    const products = data.featuredProducts.slice(5, 9);
+    const grid = products.length
+      ? products.map((p) => this.renderProductCardHome(p)).join('')
+      : '<div class="home-empty"><p class="type-caption">No new arrivals yet.</p></div>';
 
     return `
-<section class="py-2">
+<section class="home-section" id="newArrivalsSection">
   <div class="container">
-    <header class="mb-6"><h4>Recommended for you</h4></header>
-    <div class="row row-cols-2 gap-4 md:row-cols-3 lg:row-cols-5" id="recommendedGrid">
-      ${gridHtml}
-    </div>
+    ${this.renderSectionHeader('New arrivals', 'The latest additions to our catalog', '/products?sortBy=created_at&amp;sortDir=desc', 'See all new')}
+    <div class="home-grid home-grid--products" id="newArrivalsGrid">${grid}</div>
   </div>
 </section>`;
   }
 
-  private renderInquiryBanner(): string {
+  private renderPromoBlock(): string {
     return `
-<section class="py-5">
+<section class="home-promo vl-section" id="homePromo" aria-labelledby="homePromoTitle">
   <div class="container">
-    <article class="bg-primary-100 p-3 lg:p-6 rounded my-6 bg-size-cover"
-      style="background-image:url(uikit-images/banners/office.png);">
-      <div class="d-flex justify-content-between max-sm:flex-col gap-4">
-        <div class="p-5 max-w-100">
-          <h2 class="mb-4 lg:text-3xl">Need a bulk order?<br>Send us an inquiry</h2>
-          <p class="mb-5 text-lg text-secondary">Get the best prices on wholesale orders.</p>
-        </div>
-        <article class="card lg:col-4 shadow">
-          <form class="card-body" id="inquiryForm">
-            <h5 class="mb-4">Send quote to suppliers</h5>
-            <div class="mb-4">
-              <input type="text" class="form-control" placeholder="What item do you need?" required>
-            </div>
-            <div class="mb-4">
-              <textarea class="form-control min-h-20" placeholder="More details…" rows="3"></textarea>
-            </div>
-            <div class="mb-4 d-flex gap-2" style="max-width:250px;">
-              <input type="number" class="form-control" placeholder="Qty" min="1">
-              <select class="form-select">
-                <option>Pcs</option><option>Kgs</option><option>Litres</option>
-              </select>
-            </div>
-            <button type="submit" class="btn btn-primary">Send inquiry</button>
-          </form>
-        </article>
+    <article class="home-promo-card">
+      <div class="home-promo-copy">
+        <p class="type-label">Seasonal edit</p>
+        <h2 class="type-h2" id="homePromoTitle">Build a routine that works</h2>
+        <p class="section-subtitle">Explore collections designed for every skin concern.</p>
+        <a href="/products" class="btn btn-primary home-promo-cta" data-spa>Explore collections</a>
       </div>
+      <div class="home-promo-media"><img src="uikit-images/banners/office.png" alt="" class="home-promo-image" loading="lazy"></div>
     </article>
   </div>
 </section>`;
   }
 
-  private renderFooter(): string {
+  private renderRecommended(data: HomePageData): string {
+    const products = data.featuredProducts.slice(0, 10);
+    const grid = products.length
+      ? products.map((p) => this.renderProductCardHome(p)).join('')
+      : '<div class="home-empty"><p class="type-caption">No products to recommend yet.</p></div>';
+
     return `
-<footer class="bg-neutral-100 border-top" id="spa-footer">
-  <section class="py-12 links-secondary container d-grid gap-5 grid-cols-2 md:grid-cols-4 lg:grid-cols-5">
-    <div>
-      <h6 class="mb-3">Company</h6>
-      <ul class="nav nav-col gap-2">
-        <li><a href="#">About Us</a></li>
-        <li><a href="#">Investors</a></li>
-        <li><a href="#">Careers</a></li>
-        <li><a href="#">Blog &amp; News</a></li>
-      </ul>
+<section class="home-section" id="recommendedSection">
+  <div class="container">
+    ${this.renderSectionHeader('Recommended for you', 'Popular choices right now')}
+    <div class="home-grid home-grid--products home-grid--recommended" id="recommendedGrid">${grid}</div>
+  </div>
+</section>`;
+  }
+
+  private renderNewsletter(): string {
+    return `
+<section class="home-newsletter" id="homeNewsletter" aria-labelledby="homeNewsletterTitle">
+  <div class="container">
+    <div class="home-newsletter-card">
+      <div class="home-newsletter-copy">
+        <h2 class="type-h3" id="homeNewsletterTitle">Stay in the loop</h2>
+        <p class="type-caption">Be first to know about new arrivals, offers, and skincare tips.</p>
+      </div>
+      <form class="home-newsletter-form" id="homeNewsletterForm" novalidate>
+        <label class="visually-hidden" for="homeNewsletterEmail">Your email address</label>
+        <input type="email" id="homeNewsletterEmail" class="form-control" placeholder="Your email address" autocomplete="email" required>
+        <button type="submit" class="btn btn-primary" id="homeNewsletterSubmit">Subscribe</button>
+      </form>
+      <p class="home-newsletter-status type-caption" id="homeNewsletterStatus" role="status" aria-live="polite"></p>
+      <p class="home-newsletter-cms type-caption">Newsletter signup — backend integration coming soon</p>
     </div>
-    <div>
-      <h6 class="mb-3">Buyers</h6>
-      <ul class="nav nav-col gap-2">
-        <li><a href="/products" data-spa>Find products</a></li>
-      </ul>
-    </div>
-  </section>
-  <hr class="my-0">
-  <section class="text-center py-6">
-    <p class="fs-sm text-secondary">Copyright © 2026 StoreFront. All rights reserved.</p>
-  </section>
-</footer>`;
+  </div>
+</section>`;
   }
 }

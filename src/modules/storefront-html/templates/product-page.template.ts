@@ -16,41 +16,21 @@ import {
   variantLabel,
   variantStock,
 } from '../page-data/product-page.mapper';
+import { renderStorefrontDocument } from './storefront-shell.helpers';
 
 @Injectable()
 export class ProductPageTemplate {
   render(data: ProductPageData): string {
     const { seo, assetsBaseUrl, apiBaseUrl, bootstrap, productSlug } = data;
-    const assets = assetsBaseUrl.replace(/\/$/, '');
 
-    return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="${escapeHtml(seo.description)}">
-  <meta name="api-base-url" content="${escapeHtml(apiBaseUrl)}">
-  <title>${escapeHtml(seo.title)}</title>
-  <link rel="stylesheet" href="${assets}/styles/tailwind.css">
-  <link rel="stylesheet" href="${assets}/views/admin/styles/admin.css">
-  <link rel="stylesheet" href="${assets}/styles/uikit-final.css">
-  <link rel="stylesheet" href="${assets}/styles/spa-pages.css">
-  <script>window.__APP_CONFIG__={apiBaseUrl:${JSON.stringify(apiBaseUrl)}};</script>
-  <script>window.__STOREFRONT_BOOTSTRAP__=${JSON.stringify(bootstrap)};</script>
-</head>
-<body class="bg-secondary">
-<div id="spa-header-slot"></div>
-<main id="spa-outlet" class="spa-outlet" data-storefront-ssr="product" data-product-slug="${escapeHtml(productSlug)}">
-${this.renderOutlet(data)}
-</main>
-${this.renderFooter()}
-<cart-drawer></cart-drawer>
-<toast-notification></toast-notification>
-<script type="module" src="${assets}/config/app-config.js"></script>
-<script type="module" src="${assets}/components/cart-drawer.js"></script>
-<script type="module" src="${assets}/spa-app.js"></script>
-</body>
-</html>`;
+    return renderStorefrontDocument({
+      seo,
+      assetsBaseUrl,
+      apiBaseUrl,
+      bootstrap,
+      outletAttributes: `data-storefront-ssr="product" data-product-slug="${escapeHtml(productSlug)}"`,
+      outletContent: this.renderOutlet(data),
+    });
   }
 
   private renderOutlet(data: ProductPageData): string {
@@ -270,14 +250,5 @@ ${this.renderRelatedSection(data)}`;
     </figcaption>
   </figure>
 </div>`;
-  }
-
-  private renderFooter(): string {
-    return `
-<footer class="bg-dark text-white py-8 mt-8">
-  <div class="container text-center">
-    <p class="mb-0" style="font-size:14px;">&copy; StoreFront. All rights reserved.</p>
-  </div>
-</footer>`;
   }
 }

@@ -4,6 +4,10 @@ import {
   LISTING_SSR_GUARD_DETECT_SCRIPT,
 } from '../utils/listing-ssr-guard.script';
 import { ListingCampaignBanner, ListingPagination } from '../page-data/listing-page-data.loader.helpers';
+import {
+  renderStorefrontDocument,
+  renderStorefrontFooter,
+} from './storefront-shell.helpers';
 
 export interface ListingPageShellOptions {
   seo: { title: string; description: string };
@@ -45,47 +49,22 @@ export interface ListingSectionOptions {
 }
 
 export function renderListingPageShell(options: ListingPageShellOptions): string {
-  const assets = options.assetsBaseUrl.replace(/\/$/, '');
-  const { seo, apiBaseUrl, bootstrap, outletAttributes, outletContent } = options;
+  const { seo, assetsBaseUrl, apiBaseUrl, bootstrap, outletAttributes, outletContent } = options;
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="${escapeHtml(seo.description)}">
-  <meta name="api-base-url" content="${escapeHtml(apiBaseUrl)}">
-  <title>${escapeHtml(seo.title)}</title>
-  <link rel="stylesheet" href="${assets}/styles/tailwind.css">
-  <link rel="stylesheet" href="${assets}/views/admin/styles/admin.css">
-  <link rel="stylesheet" href="${assets}/styles/uikit-final.css">
-  <link rel="stylesheet" href="${assets}/styles/spa-pages.css">
-  <script>window.__APP_CONFIG__={apiBaseUrl:${JSON.stringify(apiBaseUrl)}};</script>
-  <script>window.__STOREFRONT_BOOTSTRAP__=${JSON.stringify(bootstrap)};</script>
-  <script>${LISTING_SSR_GUARD_DETECT_SCRIPT}</script>
-</head>
-<body class="bg-secondary">
-<div id="spa-header-slot"></div>
-<main id="spa-outlet" class="spa-outlet" ${outletAttributes}>
-${outletContent}
-</main>
-${renderListingFooter()}
-<cart-drawer></cart-drawer>
-<toast-notification></toast-notification>
-<script type="module" src="${assets}/config/app-config.js"></script>
-<script type="module" src="${assets}/components/cart-drawer.js"></script>
-<script type="module" src="${assets}/spa-app.js"></script>
-</body>
-</html>`;
+  return renderStorefrontDocument({
+    seo,
+    assetsBaseUrl,
+    apiBaseUrl,
+    bootstrap,
+    outletAttributes,
+    outletContent,
+    extraHeadScripts: `<script>${LISTING_SSR_GUARD_DETECT_SCRIPT}</script>`,
+  });
 }
 
+/** @deprecated Use renderStorefrontFooter from storefront-shell.helpers */
 export function renderListingFooter(): string {
-  return `
-<footer class="bg-dark text-white py-8 mt-8">
-  <div class="container text-center">
-    <p class="mb-0" style="font-size:14px;">&copy; StoreFront. All rights reserved.</p>
-  </div>
-</footer>`;
+  return renderStorefrontFooter();
 }
 
 export function renderListingTitleSection(title: string, description: string | null = null): string {

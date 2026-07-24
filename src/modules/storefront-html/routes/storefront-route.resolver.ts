@@ -79,7 +79,11 @@ export function resolveStorefrontRoute(pathname: string): ResolvedStorefrontRout
     return cacheableRoute(path, StorefrontPageType.HOME);
   }
 
-  if (path === '/products' || path === '/categories' || path === '/brands' || path === '/campaigns') {
+  if (path === '/products') {
+    return cacheableRoute(path, StorefrontPageType.PRODUCTS);
+  }
+
+  if (path === '/categories' || path === '/brands' || path === '/campaigns') {
     return nonCacheableRoute(path);
   }
 

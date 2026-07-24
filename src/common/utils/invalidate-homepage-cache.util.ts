@@ -6,5 +6,6 @@ export function invalidateHomepageHtmlCache(
 ): void {
   if (invalidation && tenantId) {
     invalidation.invalidateHome(tenantId);
+    invalidation.invalidateProductsListing(tenantId);
   }
 }

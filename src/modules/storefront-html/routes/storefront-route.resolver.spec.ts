@@ -10,6 +10,13 @@ describe('storefront-route.resolver', () => {
       }),
     );
 
+    expect(resolveStorefrontRoute('/products')).toEqual(
+      expect.objectContaining({
+        pageType: StorefrontPageType.PRODUCTS,
+        cacheable: true,
+      }),
+    );
+
     expect(resolveStorefrontRoute('/categories/face-care')).toEqual(
       expect.objectContaining({
         pageType: StorefrontPageType.CATEGORY,
@@ -56,8 +63,16 @@ describe('storefront-route.resolver', () => {
     }
   });
 
-  it('does not cache listing index routes in phase 11.1', () => {
-    for (const path of ['/products', '/categories', '/brands', '/campaigns']) {
+  it('does not cache listing index routes except /products hub', () => {
+    expect(resolveStorefrontRoute('/products')).toEqual(
+      expect.objectContaining({
+        pageType: StorefrontPageType.PRODUCTS,
+        cacheable: true,
+      }),
+    );
+    expect(isStorefrontHtmlRoute('/products')).toBe(true);
+
+    for (const path of ['/categories', '/brands', '/campaigns']) {
       const route = resolveStorefrontRoute(path);
       expect(route.cacheable).toBe(false);
       expect(isStorefrontHtmlRoute(path)).toBe(false);

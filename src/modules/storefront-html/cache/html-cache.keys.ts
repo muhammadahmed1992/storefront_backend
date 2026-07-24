@@ -18,6 +18,10 @@ export function buildHomeCacheKey(tenantId: number): string {
   return `${buildTenantScopedPrefix(tenantId)}:home`;
 }
 
+export function buildProductsListingCacheKey(tenantId: number): string {
+  return `${buildTenantScopedPrefix(tenantId)}:products`;
+}
+
 export function buildCategoryCacheKey(tenantId: number, slug: string): string {
   return `${buildTenantScopedPrefix(tenantId)}:category:${normalizeSlug(slug)}`;
 }
@@ -45,6 +49,8 @@ export function buildHtmlCacheKey(
   switch (route.pageType) {
     case StorefrontPageType.HOME:
       return buildHomeCacheKey(tenantId);
+    case StorefrontPageType.PRODUCTS:
+      return buildProductsListingCacheKey(tenantId);
     case StorefrontPageType.CATEGORY:
       return route.params.slug
         ? buildCategoryCacheKey(tenantId, route.params.slug)

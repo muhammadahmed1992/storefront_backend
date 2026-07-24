@@ -18,6 +18,19 @@ export function buildParsedQuery(options: {
   };
 }
 
+/** Default first-paint all-products listing query (matches storefront DEFAULT_PAGE_SIZE = 12). */
+export function buildProductsHubParsedQuery(
+  options: { page?: number; pageSize?: number } = {},
+): ParsedQuery {
+  return {
+    page: options.page ?? 1,
+    pageSize: options.pageSize ?? 12,
+    where: { and: [], or: [] },
+    orderBy: { field: 'created_at', direction: 'desc' },
+    search: undefined,
+  };
+}
+
 /** Default first-paint category listing query (matches storefront DEFAULT_PAGE_SIZE = 12). */
 export function buildCategoryProductsParsedQuery(
   categoryId: number,

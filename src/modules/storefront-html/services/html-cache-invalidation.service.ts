@@ -5,6 +5,7 @@ import {
   buildCategoryCacheKey,
   buildHomeCacheKey,
   buildProductCacheKey,
+  buildProductsListingCacheKey,
   buildTenantScopedPrefix,
 } from '../cache/html-cache.keys';
 import { HtmlCacheService } from './html-cache.service';
@@ -19,6 +20,10 @@ export class HtmlCacheInvalidationService {
 
   invalidateHome(tenantId: number): void {
     this.cache.delete(buildHomeCacheKey(tenantId));
+  }
+
+  invalidateProductsListing(tenantId: number): void {
+    this.cache.delete(buildProductsListingCacheKey(tenantId));
   }
 
   invalidateCategory(tenantId: number, slug: string): void {

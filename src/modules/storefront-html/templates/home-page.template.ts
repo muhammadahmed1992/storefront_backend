@@ -39,11 +39,31 @@ ${this.renderNewsletter()}
 
   private renderHero(primaryCampaign: HomeFeaturedCampaignCard | null): string {
     const image = primaryCampaign?.imageUrl || 'uikit-images/banners/main-phone.png';
-    const campaignBlock = primaryCampaign
-      ? `<a href="${escapeHtml(primaryCampaign.href)}" class="btn btn-link home-hero-cta-campaign" data-spa>${escapeHtml(primaryCampaign.discountLabel)}</a>`
-      : '';
+    const eyebrow = primaryCampaign
+      ? escapeHtml(primaryCampaign.discountLabel)
+      : 'Curated skincare &amp; beauty';
+    const title = primaryCampaign?.title
+      ? escapeHtml(primaryCampaign.title)
+      : 'Discover your next essential';
+    const subtitle = primaryCampaign?.description
+      ? escapeHtml(primaryCampaign.description)
+      : 'Explore dermatologist-trusted formulas, new arrivals, and exclusive offers — all in one place.';
+    const primaryHref = primaryCampaign ? escapeHtml(primaryCampaign.href) : '/products';
+    const primaryLabel = primaryCampaign ? 'Shop offer' : 'Shop all products';
     const badge = primaryCampaign
       ? `<div class="home-hero-badge vl-badge vl-badge-campaign">${escapeHtml(primaryCampaign.discountLabel)}</div>`
+      : '';
+    const timer = primaryCampaign?.validUntil
+      ? `
+        <div class="home-hero-timer" aria-live="polite" aria-label="Offer countdown">
+          <span class="home-hero-timer-label type-label">Offer ends in</span>
+          <div class="home-timer" role="timer">
+            <div><span class="home-timer-num" id="timerD">00</span><small>Days</small></div>
+            <div><span class="home-timer-num" id="timerH">00</span><small>Hrs</small></div>
+            <div><span class="home-timer-num" id="timerM">00</span><small>Min</small></div>
+            <div><span class="home-timer-num" id="timerS">00</span><small>Sec</small></div>
+          </div>
+        </div>`
       : '';
 
     return `
@@ -51,14 +71,14 @@ ${this.renderNewsletter()}
   <div class="container">
     <div class="home-hero-grid">
       <div class="home-hero-copy">
-        <p class="home-hero-eyebrow type-label">Curated skincare &amp; beauty</p>
-        <h1 class="home-hero-title type-hero" id="homeHeroTitle">Discover your next essential</h1>
-        <p class="home-hero-subtitle type-body-lg">Explore dermatologist-trusted formulas, new arrivals, and exclusive offers — all in one place.</p>
+        <p class="home-hero-eyebrow type-label">${eyebrow}</p>
+        <h1 class="home-hero-title type-hero" id="homeHeroTitle">${title}</h1>
+        <p class="home-hero-subtitle type-body-lg">${subtitle}</p>
         <div class="home-hero-ctas">
-          <a href="/products" class="btn btn-primary btn-lg home-hero-cta-primary" data-spa>Shop all products</a>
+          <a href="${primaryHref}" class="btn btn-primary btn-lg home-hero-cta-primary" data-spa>${primaryLabel}</a>
           <a href="/categories" class="btn btn-outline-primary home-hero-cta-secondary" data-spa>Browse categories</a>
-          ${campaignBlock}
         </div>
+        ${timer}
       </div>
       <div class="home-hero-media">
         <figure class="home-hero-figure">

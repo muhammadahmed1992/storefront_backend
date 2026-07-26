@@ -116,6 +116,9 @@ export function mapHomeFeaturedCampaign(
       : null,
     description: campaign.description ? String(campaign.description) : null,
     discountLabel: campaignDiscountLabel(campaign, currencyCode),
+    validUntil: campaign.validUntil ?? campaign.valid_until
+      ? String(campaign.validUntil ?? campaign.valid_until)
+      : null,
   };
 }
 

@@ -41,6 +41,7 @@ export interface HomeFeaturedCampaignCard {
   imageUrl: string | null;
   description: string | null;
   discountLabel: string;
+  validUntil: string | null;
 }
 
 /** Serializable payload embedded for SPA reuse (no second homepage fetch). */

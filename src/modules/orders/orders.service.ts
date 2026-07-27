@@ -1,0 +1,774 @@
+import {
+  Injectable,
+  Inject,
+  BadRequestException,
+  NotFoundException,
+  ConflictException,
+  Logger,
+} from '@nestjs/common';
+import { Kysely, Transaction, sql } from 'kysely';
+import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
+import { DB } from '@DataAccess/database.types';
+import { BaseRepository } from '@DataAccess/base.repository';
+import { CreateOrderDto } from './dto/create-order.dto';
+import { PreviewCheckoutDto } from './dto/create-order.dto';
+import { RolesLookupService } from '@Common/services/roles-lookup.service';
+import { ROLE_CUSTOMER } from '@Common/constants/roles.constants';
+import { computeFinalPrice, roundMoney } from '../products/utils/pricing.util';
+import { PromotionsService } from '../promotions/promotions.service';
+import { CampaignsService } from '../campaigns/campaigns.service';
+import { buildPaginatedResponse } from '@Common/query/query-response.util';
+import { OrderListQueryDto } from './dto/order-list-query.dto';
+import { ParsedQuery } from '@Common/query/parsed-query.types';
+import { resolveOrderListQuery } from './query/order-list-query.resolver';
+import { OrdersRepository } from './orders.repository';
+import {
+  assertValidOrderTransition,
+  ORDER_STATUS_IDS,
+  ORDER_STATUS_LABELS,
+  shouldRestoreInventoryOnCancel,
+} from '@Common/utils/order-lifecycle';
+import {
+  extractPromoCodeFromOrderNotes,
+  promoUsageDeltaOnTransition,
+} from '@Common/utils/order-revenue.util';
+import { logTransactionFailure } from '@Common/utils/lifecycle-log.util';
+import { runDbOperation } from '@Common/utils/database-error.util';
+import {
+  normalizeCurrencyCode,
+  resolveCurrencyId,
+} from '@Common/constants/currency.constants';
+import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
+
+type DbOrTrx = Kysely<DB> | Transaction<DB>;
+
+interface ResolvedLineItem {
+  productId: number;
+  variantId: number;
+  categoryId: number | null;
+  brandId: number | null;
+  quantity: number;
+  unitPrice: number;
+  referencePrice: number;
+  productName: string;
+  sku: string;
+}
+
+export interface CheckoutPricingResult {
+  subtotal: number;
+  campaignDiscount: number;
+  promoDiscount: number;
+  shipping: number;
+  total: number;
+  appliedPromoCode: string | null;
+  appliedCampaignTitle: string | null;
+  discountSource: 'promo' | 'campaign' | 'none';
+  lineItems: Array<{
+    productId: number;
+    variantId: number;
+    quantity: number;
+    unitPrice: number;
+    referencePrice: number;
+    productName: string;
+    sku: string;
+  }>;
+}
+
+@Injectable()
+export class OrdersService extends BaseRepository {
+  private readonly logger = new Logger(OrdersService.name);
+
+  constructor(
+    @Inject(DATABASE_CONNECTION) db: Kysely<DB>,
+    private readonly rolesLookup: RolesLookupService,
+    private readonly promotionsService: PromotionsService,
+    private readonly campaignsService: CampaignsService,
+    private readonly repository: OrdersRepository,
+  ) {
+    super(db);
+  }
+
+  async previewCheckout(dto: PreviewCheckoutDto): Promise<CheckoutPricingResult> {
+    const normalizedItems = this.normalizeOrderItems(dto.items);
+    const lineItems = await this.resolveLineItems(this.db, normalizedItems, {
+      lock: false,
+      validateStock: false,
+    });
+    return this.computeCheckoutPricing(lineItems, dto.promoCode);
+  }
+
+  async create(dto: CreateOrderDto) {
+    if (dto.paymentMethod !== 'cod') {
+      throw new BadRequestException('Only cash on delivery is supported.');
+    }
+
+    const normalizedItems = this.normalizeOrderItems(dto.items);
+    const orderNumber = this.generateOrderNumber();
+
+    const order = await runDbOperation(
+      () =>
+        this.db.transaction().execute(async (trx) => {
+          const lineItems = await this.resolveLineItems(trx, normalizedItems, {
+            lock: true,
+            validateStock: true,
+          });
+          const pricing = await this.computeCheckoutPricing(
+            lineItems,
+            dto.promoCode,
+            trx,
+          );
+
+          if (dto.expectedTotal != null) {
+            const expected = roundMoney(Number(dto.expectedTotal));
+            const actual = roundMoney(pricing.total);
+            if (expected !== actual) {
+              throw new ConflictException(
+                'Order has changed, please review your cart and try again.',
+              );
+            }
+          }
+
+          const {
+            subtotal,
+            total: totalAmount,
+            appliedPromoCode,
+            appliedCampaignTitle,
+            campaignDiscount,
+            promoDiscount,
+          } = pricing;
+          const orderDiscount =
+            pricing.discountSource === 'promo' ? promoDiscount : campaignDiscount;
+
+          for (const item of lineItems) {
+            await this.deductVariantStock(trx, item.variantId, item.quantity, item.productName);
+          }
+
+          const user = await this.resolveOrCreateCustomer(trx, dto);
+
+          const address = await trx
+            .insertInto('addresses')
+            .values({
+              tenant_id: this.tenantId,
+              user_id: user.id,
+              street: dto.address.trim(),
+              city: dto.city?.trim() || null,
+              country: dto.country?.trim() || 'PK',
+              postal_code: dto.postalCode?.trim() || null,
+              state: null,
+              is_default: true,
+            })
+            .returning(['id'])
+            .executeTakeFirstOrThrow();
+
+          const notesParts = [
+            dto.notes?.trim(),
+            dto.deliveryType ? `Delivery: ${dto.deliveryType}` : null,
+            'Payment: Cash on delivery',
+            `Subtotal: ${subtotal.toFixed(2)}`,
+            appliedCampaignTitle
+              ? `Campaign: ${appliedCampaignTitle} (-${orderDiscount.toFixed(2)})`
+              : null,
+            appliedPromoCode ? `Promo: ${appliedPromoCode} (-${orderDiscount.toFixed(2)})` : null,
+            `Total: ${totalAmount.toFixed(2)}`,
+          ].filter(Boolean);
+
+          const tenantCurrencyCode = normalizeCurrencyCode(
+            tenantLocalStorage.getStore()?.currencyCode,
+          );
+
+          const inserted = await trx
+            .insertInto('orders')
+            .values({
+              tenant_id: this.tenantId,
+              order_number: orderNumber,
+              user_id: user.id,
+              total_amount: String(totalAmount),
+              status_id: ORDER_STATUS_IDS.PENDING,
+              delivery_address_id: address.id,
+              billing_address_id: address.id,
+              currency_id: resolveCurrencyId(tenantCurrencyCode),
+              currency_code: tenantCurrencyCode,
+              notes: notesParts.join('\n') || null,
+            })
+            .returningAll()
+            .executeTakeFirstOrThrow();
+
+          for (const item of lineItems) {
+            await trx
+              .insertInto('order_items')
+              .values({
+                order_id: inserted.id,
+                product_id: item.productId,
+                variant_id: item.variantId,
+                quantity: item.quantity,
+                unit_price: String(item.unitPrice),
+                unit_price_snapshot: String(item.referencePrice),
+                product_name: item.productName,
+                sku: item.sku,
+                tax: '0',
+              })
+              .execute();
+          }
+
+          return inserted;
+        }),
+      { entity: 'order' },
+    ).catch((error) => {
+      logTransactionFailure(this.logger, 'order', 'create', error);
+      throw error;
+    });
+
+    this.logger.log(`Order ${order.order_number} created for tenant ${this.tenantId}`);
+    return this.findById(order.id);
+  }
+
+  async findAll(query: OrderListQueryDto, _pipeParsed?: ParsedQuery) {
+    const context = resolveOrderListQuery(query);
+    const { rows, pagination } = await this.repository.search(context);
+    const data = rows.map((row) => this.mapOrderRow(row));
+    return buildPaginatedResponse(data, pagination);
+  }
+
+  /** Derived financial metrics — completed orders only, never persisted. */
+  async getFinancialStats() {
+    const [summary, revenueByMonth] = await Promise.all([
+      this.repository.getFinancialSummary(),
+      this.repository.getRevenueByMonth(6),
+    ]);
+
+    return {
+      grossRevenue: summary.grossRevenue,
+      completedOrderCount: summary.completedOrderCount,
+      revenueByMonth,
+      revenueStatus: ORDER_STATUS_LABELS.DELIVERED,
+    };
+  }
+
+  async findById(id: number) {
+    const row = await this.db
+      .selectFrom('orders as o')
+      .innerJoin('users as u', 'u.id', 'o.user_id')
+      .leftJoin('order_status as os', 'os.id', 'o.status_id')
+      .select([
+        'o.id',
+        'o.order_number',
+        'o.total_amount',
+        'o.status_id',
+        'o.notes',
+        'o.currency_code',
+        'o.created_at',
+        'o.updated_at',
+        'u.first_name',
+        'u.phone',
+        'u.email',
+        'os.status as status_label',
+      ])
+      .where('o.id', '=', id)
+      .where('o.tenant_id', '=', this.tenantId)
+      .executeTakeFirst();
+
+    if (!row) {
+      throw new NotFoundException(`Order with ID ${id} not found`);
+    }
+
+    const items = await this.db
+      .selectFrom('order_items')
+      .selectAll()
+      .where('order_id', '=', id)
+      .execute();
+
+    return {
+      ...this.mapOrderRow(row),
+      items: items.map((item) => ({
+        id: item.id,
+        productId: item.product_id,
+        variantId: item.variant_id,
+        quantity: item.quantity,
+        unitPrice: Number(item.unit_price),
+        productName: item.product_name,
+        sku: item.sku,
+      })),
+    };
+  }
+
+  async updateStatus(id: number, statusId: number) {
+    await runDbOperation(
+      () =>
+        this.db.transaction().execute(async (trx) => {
+          const order = await trx
+            .selectFrom('orders')
+            .select(['id', 'status_id', 'notes'])
+            .where('id', '=', id)
+            .where('tenant_id', '=', this.tenantId)
+            .forUpdate()
+            .executeTakeFirst();
+
+          if (!order) {
+            throw new NotFoundException(`Order with ID ${id} not found`);
+          }
+
+          if (order.status_id === statusId) {
+            return;
+          }
+
+          const currentStatus = await trx
+            .selectFrom('order_status')
+            .select(['id', 'status'])
+            .where('id', '=', order.status_id)
+            .executeTakeFirst();
+
+          const nextStatus = await trx
+            .selectFrom('order_status')
+            .select(['id', 'status'])
+            .where('id', '=', statusId)
+            .executeTakeFirst();
+
+          if (!nextStatus) {
+            throw new BadRequestException(`Invalid status ID ${statusId}`);
+          }
+
+          assertValidOrderTransition(currentStatus?.status, nextStatus.status);
+
+          if (shouldRestoreInventoryOnCancel(currentStatus?.status, nextStatus.status)) {
+            await this.lockOrderVariantRows(trx, id);
+            await this.restoreOrderStock(trx, id);
+          }
+
+          const promoDelta = promoUsageDeltaOnTransition(
+            currentStatus?.status,
+            nextStatus.status,
+          );
+          if (promoDelta !== 0) {
+            const promoCode = extractPromoCodeFromOrderNotes(order.notes);
+            if (promoCode) {
+              await this.adjustPromoUsedCount(trx, promoCode, promoDelta);
+            }
+          }
+
+          const patch: Record<string, unknown> = {
+            status_id: statusId,
+            updated_at: new Date(),
+          };
+          const label = String(nextStatus.status || '').toLowerCase();
+          if (label === ORDER_STATUS_LABELS.PROCESSING) {
+            patch.confirmed_at = new Date();
+          }
+          if (label === ORDER_STATUS_LABELS.SHIPPED) {
+            patch.shipped_at = new Date();
+          }
+          if (label === ORDER_STATUS_LABELS.DELIVERED) {
+            patch.delivered_at = new Date();
+          }
+
+          await trx
+            .updateTable('orders')
+            .set(patch)
+            .where('id', '=', id)
+            .where('tenant_id', '=', this.tenantId)
+            .execute();
+        }),
+      { entity: 'order' },
+    ).catch((error) => {
+      logTransactionFailure(this.logger, 'order', 'updateStatus', error);
+      throw error;
+    });
+
+    return this.findById(id);
+  }
+
+  private async adjustPromoUsedCount(
+    trx: Transaction<DB>,
+    promoCode: string,
+    delta: number,
+  ) {
+    if (!promoCode || delta === 0) return;
+
+    const promoRow = await trx
+      .selectFrom('promo_codes')
+      .select(['used_count'])
+      .where('tenant_id', '=', this.tenantId)
+      .where('code', '=', promoCode)
+      .executeTakeFirst();
+
+    if (!promoRow) return;
+
+    const nextCount = Math.max(0, Number(promoRow.used_count ?? 0) + delta);
+    await trx
+      .updateTable('promo_codes')
+      .set({ used_count: nextCount })
+      .where('tenant_id', '=', this.tenantId)
+      .where('code', '=', promoCode)
+      .execute();
+  }
+
+  private mapOrderRow(row: any) {
+    const currencyCode = normalizeCurrencyCode(row.currency_code);
+    return {
+      id: row.id,
+      orderNumber: row.order_number,
+      order_number: row.order_number,
+      totalAmount: Number(row.total_amount),
+      total_amount: Number(row.total_amount),
+      currencyCode,
+      currency_code: currencyCode,
+      statusId: row.status_id,
+      status_id: row.status_id,
+      status: row.status_label,
+      customerName: row.first_name,
+      customer_name: row.first_name,
+      phone: row.phone,
+      email: row.email,
+      notes: row.notes,
+      createdAt: row.created_at,
+      created_at: row.created_at,
+      updatedAt: row.updated_at,
+      updated_at: row.updated_at,
+    };
+  }
+
+  private generateOrderNumber() {
+    const stamp = Date.now().toString(36).toUpperCase();
+    const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+    return `ORD-${stamp}-${rand}`;
+  }
+
+  private normalizeOrderItems(items: CreateOrderDto['items']) {
+    const map = new Map<string, { productId: number; variantId?: number; quantity: number }>();
+
+    for (const item of items) {
+      const key = `${item.productId}:${item.variantId ?? 'auto'}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.quantity += item.quantity;
+      } else {
+        map.set(key, {
+          productId: item.productId,
+          variantId: item.variantId,
+          quantity: item.quantity,
+        });
+      }
+    }
+
+    return Array.from(map.values());
+  }
+
+  private async computeCheckoutPricing(
+    lineItems: ResolvedLineItem[],
+    promoCode?: string | null,
+    db: DbOrTrx = this.db,
+  ): Promise<CheckoutPricingResult> {
+    const subtotal = roundMoney(
+      lineItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+    );
+
+    const campaignDiscount = await this.campaignsService.computeBestCheckoutDiscount(
+      lineItems.map((item) => ({
+        productId: item.productId,
+        variantId: item.variantId,
+        categoryId: item.categoryId,
+        brandId: item.brandId,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+      })),
+      subtotal,
+      db,
+    );
+
+    let promoResult: Awaited<ReturnType<PromotionsService['validateForCheckout']>> | null = null;
+    if (promoCode) {
+      if (!this.hasFeature('promotions')) {
+        throw new BadRequestException(
+          'Feature "promotions" is not enabled for this store. Contact support to enable it.',
+        );
+      }
+      promoResult = await this.promotionsService.validateForCheckout(promoCode, subtotal);
+    }
+
+    const campaignTotal = roundMoney(Math.max(0, subtotal - campaignDiscount.discountAmount));
+    const promoTotal = promoResult?.totalAfterDiscount ?? subtotal;
+
+    let total = subtotal;
+    let appliedPromoCode: string | null = null;
+    let appliedCampaignTitle: string | null = null;
+    let promoDiscount = 0;
+    let campaignDiscountAmount = 0;
+    let discountSource: CheckoutPricingResult['discountSource'] = 'none';
+
+    if (promoResult && promoTotal <= campaignTotal) {
+      total = promoTotal;
+      promoDiscount = promoResult.discountAmount;
+      appliedPromoCode = promoResult.code;
+      discountSource = 'promo';
+    } else if (campaignDiscount.discountAmount > 0) {
+      total = campaignTotal;
+      campaignDiscountAmount = campaignDiscount.discountAmount;
+      appliedCampaignTitle = campaignDiscount.campaignTitle;
+      discountSource = 'campaign';
+    } else if (promoResult) {
+      total = promoTotal;
+      promoDiscount = promoResult.discountAmount;
+      appliedPromoCode = promoResult.code;
+      discountSource = 'promo';
+    }
+
+    return {
+      subtotal,
+      campaignDiscount: campaignDiscountAmount,
+      promoDiscount,
+      shipping: 0,
+      total,
+      appliedPromoCode,
+      appliedCampaignTitle,
+      discountSource,
+      lineItems: lineItems.map((item) => ({
+        productId: item.productId,
+        variantId: item.variantId,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        referencePrice: item.referencePrice,
+        productName: item.productName,
+        sku: item.sku,
+      })),
+    };
+  }
+
+  private async resolveLineItems(
+    db: DbOrTrx,
+    items: Array<{ productId: number; variantId?: number; quantity: number }>,
+    options: { lock: boolean; validateStock: boolean },
+  ): Promise<ResolvedLineItem[]> {
+    const sortedItems = [...items].sort((a, b) => {
+      const left = a.variantId ?? a.productId;
+      const right = b.variantId ?? b.productId;
+      return left - right;
+    });
+
+    const resolved: ResolvedLineItem[] = [];
+
+    for (const item of sortedItems) {
+      if (item.quantity <= 0) {
+        throw new BadRequestException('Order item quantity must be greater than zero.');
+      }
+
+      const productQuery = db
+        .selectFrom('products')
+        .select(['id', 'name', 'is_active', 'deleted_at', 'category_id', 'brand_id'])
+        .where('id', '=', item.productId)
+        .where('tenant_id', '=', this.tenantId);
+
+      const product = options.lock
+        ? await productQuery.forUpdate().executeTakeFirst()
+        : await productQuery.executeTakeFirst();
+
+      if (!product || product.deleted_at || !product.is_active) {
+        throw new BadRequestException(`Product ${item.productId} is unavailable.`);
+      }
+
+      let variant;
+      if (item.variantId) {
+        const variantQuery = db
+          .selectFrom('product_variants')
+          .select([
+            'id',
+            'sku',
+            'selling_price',
+            'discount_percent',
+            'stock_quantity',
+            'is_active',
+          ])
+          .where('id', '=', item.variantId)
+          .where('product_id', '=', item.productId)
+          .where('tenant_id', '=', this.tenantId);
+
+        variant = options.lock
+          ? await variantQuery.forUpdate().executeTakeFirst()
+          : await variantQuery.executeTakeFirst();
+      } else {
+        const variantsQuery = db
+          .selectFrom('product_variants')
+          .select([
+            'id',
+            'sku',
+            'selling_price',
+            'discount_percent',
+            'stock_quantity',
+            'is_active',
+          ])
+          .where('product_id', '=', item.productId)
+          .where('tenant_id', '=', this.tenantId)
+          .where('is_active', '=', true);
+
+        const variants = options.lock
+          ? await variantsQuery.forUpdate().execute()
+          : await variantsQuery.execute();
+
+        if (variants.length === 0) {
+          throw new BadRequestException(`Variant for product ${item.productId} is unavailable.`);
+        }
+        if (variants.length > 1) {
+          throw new BadRequestException('Variant selection required.');
+        }
+        variant = variants[0];
+      }
+
+      if (!variant || !variant.is_active) {
+        throw new BadRequestException(`Variant for product ${item.productId} is unavailable.`);
+      }
+
+      const stock = Number(variant.stock_quantity ?? 0);
+      if (options.validateStock && stock < item.quantity) {
+        throw new BadRequestException(
+          `Insufficient stock for ${product.name}. Available: ${stock}, requested: ${item.quantity}.`,
+        );
+      }
+
+      const referencePrice = Number(variant.selling_price);
+      const discountsEnabled = this.hasFeature('discounts');
+      const unitPrice = computeFinalPrice(
+        referencePrice,
+        variant.discount_percent != null ? Number(variant.discount_percent) : null,
+        { discountsEnabled },
+      );
+
+      resolved.push({
+        productId: item.productId,
+        variantId: variant.id,
+        categoryId: product.category_id ?? null,
+        brandId: product.brand_id ?? null,
+        quantity: item.quantity,
+        unitPrice,
+        referencePrice,
+        productName: product.name,
+        sku: variant.sku,
+      });
+    }
+
+    return resolved;
+  }
+
+  private async deductVariantStock(
+    trx: DbOrTrx,
+    variantId: number,
+    quantity: number,
+    productName: string,
+  ) {
+    const updated = await trx
+      .updateTable('product_variants')
+      .set({ stock_quantity: sql`stock_quantity - ${quantity}` })
+      .where('id', '=', variantId)
+      .where('tenant_id', '=', this.tenantId)
+      .where('stock_quantity', '>=', quantity)
+      .returning('id')
+      .executeTakeFirst();
+
+    if (!updated) {
+      throw new BadRequestException(
+        `Insufficient stock for ${productName}. Please refresh and try again.`,
+      );
+    }
+  }
+
+  private async lockOrderVariantRows(trx: Transaction<DB>, orderId: number) {
+    const items = await trx
+      .selectFrom('order_items')
+      .select(['variant_id'])
+      .where('order_id', '=', orderId)
+      .execute();
+
+    const variantIds = [
+      ...new Set(items.map((item) => item.variant_id).filter((id): id is number => !!id)),
+    ].sort((a, b) => a - b);
+
+    for (const variantId of variantIds) {
+      await trx
+        .selectFrom('product_variants')
+        .select('id')
+        .where('id', '=', variantId)
+        .where('tenant_id', '=', this.tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+    }
+  }
+
+  private async restoreOrderStock(trx: Transaction<DB>, orderId: number) {
+    const items = await trx
+      .selectFrom('order_items')
+      .select(['variant_id', 'quantity'])
+      .where('order_id', '=', orderId)
+      .execute();
+
+    for (const item of items) {
+      if (!item.variant_id) continue;
+      await trx
+        .updateTable('product_variants')
+        .set({ stock_quantity: sql`stock_quantity + ${item.quantity}` })
+        .where('id', '=', item.variant_id)
+        .where('tenant_id', '=', this.tenantId)
+        .execute();
+    }
+  }
+
+  private async resolveOrCreateCustomer(trx: Transaction<DB>, dto: CreateOrderDto) {
+    const customerRoleId = this.rolesLookup.requireIdByName(ROLE_CUSTOMER);
+    const email = dto.email?.toLowerCase().trim() || null;
+    const phone = dto.phone.trim();
+    const customerName = dto.customerName.trim();
+
+    let existing: { id: number } | null = null;
+
+    if (email) {
+      existing = (await trx
+        .selectFrom('users')
+        .select(['id'])
+        .where('tenant_id', '=', this.tenantId)
+        .where('email', '=', email)
+        .where('role_id', '=', customerRoleId)
+        .executeTakeFirst()) ?? null;
+    }
+
+    if (!existing && phone) {
+      existing = (await trx
+        .selectFrom('users')
+        .select(['id'])
+        .where('tenant_id', '=', this.tenantId)
+        .where('phone', '=', phone)
+        .where('role_id', '=', customerRoleId)
+        .executeTakeFirst()) ?? null;
+    }
+
+    if (existing) {
+      await trx
+        .updateTable('users')
+        .set({
+          first_name: customerName,
+          phone,
+          ...(email ? { email } : {}),
+          updated_at: new Date(),
+        })
+        .where('id', '=', existing.id)
+        .where('tenant_id', '=', this.tenantId)
+        .execute();
+
+      return { id: existing.id };
+    }
+
+    const guestEmail =
+      email
+      || `guest+${this.tenantId}+${phone.replace(/\D/g, '') || Date.now()}@checkout.local`;
+
+    return trx
+      .insertInto('users')
+      .values({
+        tenant_id: this.tenantId,
+        email: guestEmail,
+        first_name: customerName,
+        last_name: null,
+        phone,
+        password_hash: null,
+        role_id: customerRoleId,
+        is_active: true,
+      })
+      .returning(['id'])
+      .executeTakeFirstOrThrow();
+  }
+}

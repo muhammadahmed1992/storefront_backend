@@ -2,15 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DB } from './database.types';
 import { tenantLocalStorage } from './tenant-context/tenant-context';
+import { applyNotDeleted } from '@Common/utils/soft-delete';
 
 @Injectable()
 export abstract class BaseRepository {
-  // Explicit constructor accepting a typed Kysely connection
   constructor(protected readonly db: Kysely<DB>) {}
 
-  /**
-   * Safe execution proxy that guarantees automated data partitioning
-   */
   protected get tenantId(): number {
     const contextStore = tenantLocalStorage.getStore();
     if (!contextStore) {
@@ -21,11 +18,13 @@ export abstract class BaseRepository {
     return contextStore.id;
   }
 
-  /**
-   * Safe execution feature-flag toggle evaluation utility
-   */
-  protected hasFeature(flagKey: string): boolean {
+  protected hasFeature(slug: string): boolean {
     const contextStore = tenantLocalStorage.getStore();
-    return !!contextStore?.featureFlags?.[flagKey];
+    return !!contextStore?.enabledFeatureSlugs?.includes(slug);
+  }
+
+  /** Exclude soft-deleted catalog rows. Pass alias when querying joined/aliased tables. */
+  protected notDeleted<T>(query: T, tableOrAlias?: string): T {
+    return applyNotDeleted(query, tableOrAlias);
   }
 }

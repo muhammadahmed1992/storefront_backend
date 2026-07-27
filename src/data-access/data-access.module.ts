@@ -1,13 +1,16 @@
-import { Module, Global, NestModule, MiddlewareConsumer, RequestMethod } from '@nestjs/common';
+import { Module, Global } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { Pool } from 'pg';
 import { Kysely, PostgresDialect } from 'kysely';
-import cookieParser from 'cookie-parser';
 import { DATABASE_CONNECTION } from './database.constants';
 import { TenantContextMiddleware } from './tenant-context/tenant-context.middleware';
+import { TenantDomainCacheService } from './tenant-context/tenant-domain-cache.service';
 import { DB } from './database.types'; // 1. Ensure DB type is imported here
 import { TenantTestController } from './tenant-test.controller';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+
+const devControllers =
+  process.env.NODE_ENV !== 'production' ? [TenantTestController] : [];
 
 @Global()
 @Module({
@@ -22,7 +25,9 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
     }),
   ],
   providers: [
-      {
+    TenantDomainCacheService,
+    TenantContextMiddleware,
+    {
         provide: DATABASE_CONNECTION,
         inject: [ConfigService],
         useFactory: (configService: ConfigService) => {
@@ -45,13 +50,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
         },
       },
     ],
-  controllers: [TenantTestController],
-  exports: [DATABASE_CONNECTION, JwtModule],
+  controllers: devControllers,
+  exports: [DATABASE_CONNECTION, JwtModule, TenantDomainCacheService, TenantContextMiddleware],
 })
-export class DataAccessModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer.apply(cookieParser()).forRoutes({ path: '*', method: RequestMethod.ALL });
-
-    consumer.apply(TenantContextMiddleware).forRoutes({ path: '*', method: RequestMethod.ALL });
-  }
-}
+export class DataAccessModule {}

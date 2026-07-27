@@ -1,52 +1,210 @@
-// src/database/tenant-context/tenant-context.middleware.ts
-import { Injectable, NestMiddleware, NotFoundException, Inject } from '@nestjs/common';
+import {
+  Injectable,
+  NestMiddleware,
+  NotFoundException,
+  ForbiddenException,
+  Logger,
+} from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
-import { Kysely } from 'kysely';
-import { DATABASE_CONNECTION } from '../database.constants';
-import { DB } from '../database.types';
+import { TenantDomainCacheService } from './tenant-domain-cache.service';
+import { tenantLocalStorage } from './tenant-context';
+import { toRequestTenant, toTenantContextStore } from './cached-tenant.context';
+
+const OPERATIONAL_PATH_PREFIXES = ['/health', '/docs', '/docs-json'];
+
+/** Routes that operate at platform scope — no tenant domain required. */
+const PLATFORM_PATH_PREFIXES = [
+  '/admin/tenants',
+  '/admin/features',
+  '/auth/logout',
+];
+
+/** Routes that use tenant context when available but do not require it. */
+const OPTIONAL_TENANT_PATH_PREFIXES = ['/auth/login', '/auth/me'];
+
+function normalizeRequestPath(path: string): string {
+  const withoutQuery = path.split('?')[0];
+  if (withoutQuery.startsWith('/api/')) {
+    return withoutQuery.slice(4);
+  }
+  if (withoutQuery === '/api') {
+    return '/';
+  }
+  return withoutQuery;
+}
+
+function matchesPathPrefix(normalized: string, prefix: string): boolean {
+  return normalized === prefix || normalized.startsWith(`${prefix}/`);
+}
+
+function isOperationalPath(path: string): boolean {
+  const normalized = normalizeRequestPath(path);
+  return OPERATIONAL_PATH_PREFIXES.some((prefix) => matchesPathPrefix(normalized, prefix));
+}
+
+function isPlatformPath(path: string): boolean {
+  const normalized = normalizeRequestPath(path);
+  return PLATFORM_PATH_PREFIXES.some((prefix) => matchesPathPrefix(normalized, prefix));
+}
+
+function isOptionalTenantPath(path: string): boolean {
+  const normalized = normalizeRequestPath(path);
+  return OPTIONAL_TENANT_PATH_PREFIXES.some((prefix) => matchesPathPrefix(normalized, prefix));
+}
+
+function parseOriginHostname(origin: string): string | null {
+  try {
+    return new URL(origin).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve tenant domain from request headers.
+ * Priority: x-tenant-domain → Origin hostname → Host
+ *
+ * Origin is required for browser CORS preflight (OPTIONS), which does not carry
+ * x-tenant-domain. Host often points at the API server (e.g. localhost:3000).
+ */
+function resolveDomainIdentifier(req: Request): string {
+  const explicit = req.headers['x-tenant-domain'];
+  if (explicit && typeof explicit === 'string') {
+    return explicit.split(':')[0].toLowerCase();
+  }
+
+  const origin = req.headers.origin;
+  if (origin && typeof origin === 'string') {
+    const originHostname = parseOriginHostname(origin);
+    if (originHostname) {
+      return originHostname;
+    }
+  }
+
+  const rawHost = req.headers.host;
+  if (!rawHost) {
+    throw new NotFoundException(
+      'Unable to resolve storefront tenant domain identifier.',
+    );
+  }
+  return (rawHost as string).split(':')[0].toLowerCase();
+}
+
+/**
+ * When multiple domain signals are present, they must agree.
+ */
+function assertDomainHeaderConsistency(req: Request, domainIdentifier: string): void {
+  const origin = req.headers.origin;
+  if (origin && typeof origin === 'string') {
+    const originHostname = parseOriginHostname(origin);
+    if (!originHostname) {
+      throw new ForbiddenException('Invalid Origin header.');
+    }
+    if (originHostname !== domainIdentifier) {
+      throw new ForbiddenException(
+        'Origin does not match the resolved tenant domain.',
+      );
+    }
+  }
+
+  const explicit = req.headers['x-tenant-domain'];
+  if (explicit && typeof explicit === 'string') {
+    const explicitDomain = explicit.split(':')[0].toLowerCase();
+    if (explicitDomain !== domainIdentifier) {
+      throw new ForbiddenException(
+        'x-tenant-domain does not match the resolved tenant domain.',
+      );
+    }
+  }
+}
 
 @Injectable()
 export class TenantContextMiddleware implements NestMiddleware {
-  // Inject the Kysely instance using your defined token constant
+  private readonly logger = new Logger(TenantContextMiddleware.name);
+
   constructor(
-    @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>
+    private readonly tenantDomainCache: TenantDomainCacheService,
   ) {}
 
+  /**
+   * Login may run with or without a resolved tenant (super-admin vs storefront user).
+   */
+  private async runWithOptionalTenant(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) {
+    try {
+      const domainIdentifier = resolveDomainIdentifier(req);
+      assertDomainHeaderConsistency(req, domainIdentifier);
+
+      const tenant = await this.tenantDomainCache.resolve(domainIdentifier);
+
+      if (!tenant) {
+        this.logger.debug({
+          event: 'tenant_optional_skipped',
+          domain: domainIdentifier,
+          url: req.url,
+        });
+        return next();
+      }
+
+      const store = toTenantContextStore(tenant);
+      (req as any).tenant = toRequestTenant(tenant);
+
+      return tenantLocalStorage.run(store, () => next());
+    } catch {
+      this.logger.debug({
+        event: 'tenant_optional_failed',
+        url: req.url,
+      });
+      return next();
+    }
+  }
+
   async use(req: Request, res: Response, next: NextFunction) {
-    // 1. Resolve host domain (ideal for SSR/ISR fetches) or fall back to custom header
-    const rawHost = req.headers['x-tenant-domain'] || req.headers.host;
-    
-    if (!rawHost) {
-      throw new NotFoundException('Unable to resolve storefront tenant domain identifier.');
+    const path = req.path || req.url?.split('?')[0] || '';
+
+    if (isOperationalPath(path)) {
+      return next();
     }
 
-    // Clean up host if it includes a port designation (e.g., store1.localhost:3000 -> store1.localhost)
-    const domainIdentifier = (rawHost as string).split(':')[0].toLowerCase();
-
-    // 2. Fetch the corresponding tenant using the clean Kysely API wrapper
-    const tenant = await this.db
-      .selectFrom('tenants')
-      .select(['id', 'name', 'domain_identifier', 'storage_key', 'is_active'])
-      .where('domain_identifier', '=', domainIdentifier)
-      .executeTakeFirst();
-
-    // 3. Structural Enforcement
-    if (!tenant) {
-      throw new NotFoundException(`Storefront tenant domain "${domainIdentifier}" is not registered.`);
+    if (isPlatformPath(path)) {
+      return next();
     }
 
-    if (!tenant.is_active) {
-      throw new NotFoundException(`The storefront tenant space "${domainIdentifier}" is temporarily deactivated.`);
+    if (isOptionalTenantPath(path)) {
+      return this.runWithOptionalTenant(req, res, next);
     }
 
-    // 4. Attach context securely to the execution context object
-    (req as any).tenant = {
-      id: tenant.id,
-      name: tenant.name,
-      domain_identifier: tenant.domain_identifier,
-      storage_key: tenant.storage_key,
-    };
+    try {
+      const domainIdentifier = resolveDomainIdentifier(req);
+      assertDomainHeaderConsistency(req, domainIdentifier);
 
-    next();
+      const tenant = await this.tenantDomainCache.resolve(domainIdentifier);
+
+      if (!tenant) {
+        throw new NotFoundException(
+          `Storefront tenant domain "${domainIdentifier}" is not registered or is inactive.`,
+        );
+      }
+
+      const store = toTenantContextStore(tenant);
+      (req as any).tenant = toRequestTenant(tenant);
+
+      tenantLocalStorage.run(store, () => next());
+    } catch (error) {
+      if (!(error instanceof NotFoundException) && !(error instanceof ForbiddenException)) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        this.logger.error({
+          event: 'tenant_resolution_failed',
+          method: req.method,
+          url: req.url,
+          message: errorMessage,
+        });
+      }
+
+      throw error;
+    }
   }
 }

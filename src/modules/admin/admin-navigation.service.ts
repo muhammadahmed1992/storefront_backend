@@ -34,12 +34,65 @@ export class AdminNavigationService {
     }
 
     const items = Array.isArray(row.value_json) ? row.value_json : [];
+    
+    // Enrich each brand with its associated categories from products
+    const enrichedItems = await this.enrichNavigationWithCategories(tenantId, items);
+
     return {
-      items,
+      items: enrichedItems,
       updatedAt: row.updated_at
         ? new Date(row.updated_at as Date).toISOString()
         : null,
     };
+  }
+
+  private async enrichNavigationWithCategories(
+    tenantId: number,
+    items: any[],
+  ): Promise<any[]> {
+    if (!items.length) return items;
+
+    const brandIds = items.map((item) => item.brand_id).filter((id) => id > 0);
+    if (!brandIds.length) return items;
+
+    // Single query: get all categories for all brands via products
+    const brandCategories = await this.db
+      .selectFrom('products')
+      .innerJoin('categories', 'categories.id', 'products.category_id')
+      .select([
+        'products.brand_id',
+        'categories.id as category_id',
+        'categories.name as category_name',
+        'categories.slug as category_slug',
+        'categories.image_url as category_image_url',
+      ])
+      .where('products.tenant_id', '=', tenantId)
+      .where('products.brand_id', 'in', brandIds)
+      .where('products.deleted_at', 'is', null)
+      .where('categories.deleted_at', 'is', null)
+      .where('categories.is_active', '=', true)
+      .distinct()
+      .execute();
+
+    // Build lookup map: brandId -> categories[]
+    const categoryMap = new Map<number, any[]>();
+    for (const row of brandCategories) {
+      if (!categoryMap.has(row.brand_id)) {
+        categoryMap.set(row.brand_id, []);
+      }
+      categoryMap.get(row.brand_id)!.push({
+        id: row.category_id,
+        name: row.category_name,
+        slug: row.category_slug,
+        imageUrl: row.category_image_url,
+      });
+    }
+
+    // Enrich items with discovered categories
+    return items.map((item) => ({
+      ...item,
+      categories: categoryMap.get(item.brand_id) || [],
+    }));
   }
 
   async saveNavigation(tenantId: number, items: NavigationItemDto[]) {

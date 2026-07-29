@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { sql } from 'kysely';
 import {
   FilterOperator,
   ParsedFieldFilter,
@@ -24,6 +25,12 @@ import {
   PRODUCT_MIN_PRICE_ALIAS,
   PRODUCT_MIN_PRICE_COLUMN,
 } from './product-min-price.subquery';
+import {
+  buildProductSalesCountSubquery,
+  needsProductSalesJoin,
+  PRODUCT_SALES_COUNT_ALIAS,
+  PRODUCT_SALES_COUNT_COLUMN,
+} from './product-sales-count.subquery';
 
 type ProductListQueryBuilder = {
   where: (...args: unknown[]) => ProductListQueryBuilder;
@@ -85,6 +92,10 @@ export function applyProductListFilters<T extends ProductListQueryBuilder>(
     next = joinProductMinPrice(next, context.runtime);
   }
 
+  if (needsProductSalesJoin(context.parsedQuery)) {
+    next = joinProductSalesCount(next, context.runtime);
+  }
+
   next = applyProductAndFilters(next, context.parsedQuery.where, context.runtime, {
     includePrice: true,
     priceOnly: true,
@@ -119,6 +130,18 @@ function joinProductMinPrice<T extends ProductListQueryBuilder>(
   return query.leftJoin(
     pricing,
     `${PRODUCT_MIN_PRICE_ALIAS}.product_id`,
+    'p.id',
+  ) as T;
+}
+
+function joinProductSalesCount<T extends ProductListQueryBuilder>(
+  query: T,
+  ctx: ProductQueryTranslatorContext,
+): T {
+  const sales = buildProductSalesCountSubquery(ctx);
+  return query.leftJoin(
+    sales,
+    `${PRODUCT_SALES_COUNT_ALIAS}.product_id`,
     'p.id',
   ) as T;
 }
@@ -207,6 +230,8 @@ const FILTER_KIND_APPLIERS: Record<
     applyEffectivePriceBound(query, filter, definition),
   purchasable: (query, filter, definition, ctx) =>
     applyPurchasableFilter(query, filter, definition, ctx),
+  onSale: (query, filter, definition, ctx) =>
+    applyOnSaleFilter(query, filter, definition, ctx),
 };
 
 function applyPurchasableFilter<T extends ProductListQueryBuilder>(
@@ -233,6 +258,34 @@ function applyPurchasableFilter<T extends ProductListQueryBuilder>(
           .where('pv_p.stock_quantity', '>', 0),
       ),
     ) as T;
+}
+
+function applyOnSaleFilter<T extends ProductListQueryBuilder>(
+  query: T,
+  filter: ParsedFieldFilter,
+  definition: ProductFilterDefinition,
+  ctx: ProductQueryTranslatorContext,
+): T {
+  assertExpectedOperator(filter, definition.operator ?? 'eq');
+  if (filter.value !== true) {
+    throw new BadRequestException('onSale filter only supports eq=true.');
+  }
+
+  if (!ctx.discountsEnabled) {
+    return query.where('p.id', '=', -1) as T;
+  }
+
+  return query.where((eb: any) =>
+    eb.exists(
+      eb
+        .selectFrom('product_variants as pv_sale')
+        .select('pv_sale.id')
+        .whereRef('pv_sale.product_id', '=', 'p.id')
+        .where('pv_sale.tenant_id', '=', ctx.tenantId)
+        .where('pv_sale.is_active', '=', true)
+        .where(sql`CAST(${sql.ref('pv_sale.discount_percent')} AS numeric)`, '>', 0),
+    ),
+  ) as T;
 }
 
 function applyEffectivePriceBound<T extends ProductListQueryBuilder>(
@@ -288,6 +341,25 @@ function buildProductFilterExpression(
           .where('pv_p.stock_quantity', '>', 0),
       ),
     ]);
+  }
+
+  if (definition.kind === 'onSale') {
+    assertExpectedOperator(filter, definition.operator ?? 'eq');
+    if (filter.value !== true) {
+      throw new BadRequestException('onSale filter only supports eq=true.');
+    }
+    if (!ctx.discountsEnabled) {
+      return eb('p.id', '=', -1);
+    }
+    return eb.exists(
+      eb
+        .selectFrom('product_variants as pv_sale')
+        .select('pv_sale.id')
+        .whereRef('pv_sale.product_id', '=', 'p.id')
+        .where('pv_sale.tenant_id', '=', ctx.tenantId)
+        .where('pv_sale.is_active', '=', true)
+        .where(sql`CAST(${sql.ref('pv_sale.discount_percent')} AS numeric)`, '>', 0),
+    );
   }
 
   if (
@@ -356,6 +428,15 @@ function applyProductOrderBy<T extends ProductListQueryBuilder>(
 
   if (definition.kind === 'effectivePrice') {
     return query.orderBy(PRODUCT_MIN_PRICE_COLUMN, resolved.direction) as T;
+  }
+
+  if (definition.kind === 'salesCount') {
+    return query
+      .orderBy(
+        sql`COALESCE(${sql.ref(PRODUCT_SALES_COUNT_COLUMN)}, 0)`,
+        resolved.direction,
+      )
+      .orderBy('p.created_at', 'desc') as T;
   }
 
   return query.orderBy(`p.${definition.dbColumn}`, resolved.direction) as T;

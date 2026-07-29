@@ -1,7 +1,43 @@
+import 'dotenv/config';
 import { Pool } from 'pg';
 import { Kysely, PostgresDialect } from 'kysely';
 import { DB } from '../data-access/database.types';
 import * as bcrypt from 'bcrypt';
+
+function resolveDatabaseUrl(): string {
+  const direct = process.env.DATABASE_URL;
+  if (typeof direct === 'string' && direct.trim()) {
+    return direct.trim();
+  }
+
+  const host = process.env.DB_HOST;
+  const port = process.env.DB_PORT;
+  const dbName = process.env.DB_NAME;
+  const user = process.env.DB_USER;
+  const password = process.env.DB_PASSWORD;
+
+  const missing: string[] = [];
+  if (!host) missing.push('DB_HOST');
+  if (!port) missing.push('DB_PORT');
+  if (!dbName) missing.push('DB_NAME');
+  if (!user) missing.push('DB_USER');
+  if (!password) missing.push('DB_PASSWORD');
+
+  if (missing.length) {
+    throw new Error(
+      `Development seed: missing DB env vars: ${missing.join(
+        ', ',
+      )}. Set DATABASE_URL or DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD.`,
+    );
+  }
+
+  // Encode to be safe with special characters in credentials.
+  const encUser = encodeURIComponent(String(user));
+  const encPassword = encodeURIComponent(String(password));
+  const encHost = encodeURIComponent(String(host));
+
+  return `postgres://${encUser}:${encPassword}@${encHost}:${String(port)}/${String(dbName)}`;
+}
 
 interface SeedContext {
   db: Kysely<DB>;
@@ -16,6 +52,7 @@ interface SeedStats {
   categories: number;
   brands: number;
   products: number;
+  promotions: number;
 }
 
 async function seedRoles(db: Kysely<DB>): Promise<void> {
@@ -38,6 +75,7 @@ async function seedPlatformFeatures(db: Kysely<DB>): Promise<void> {
   const features = [
     { slug: 'campaigns', name: 'Marketing Campaigns', description: 'Run promotional campaigns', is_active: true },
     { slug: 'discounts', name: 'Product Discounts', description: 'Enable product-level discounts', is_active: true },
+    { slug: 'promotions', name: 'Promotions', description: 'Enable promo codes for checkout', is_active: true },
     { slug: 'reviews', name: 'Product Reviews', description: 'Customer product reviews', is_active: true },
   ];
 
@@ -150,19 +188,23 @@ async function seedCategories(ctx: SeedContext): Promise<void> {
   ];
 
   for (const cat of categories) {
-    await ctx.db
-      .insertInto('categories')
-      .values({
-        tenant_id: ctx.tenantId,
-        name: cat.name,
-        slug: cat.slug,
-        description: cat.description,
-        is_active: true,
-      })
-      .onConflict((oc) =>
-        oc.columns(['tenant_id', 'slug']).doNothing()
-      )
-      .execute();
+    const existing = await ctx.db
+      .selectFrom('categories')
+      .select('id')
+      .where('tenant_id', '=', ctx.tenantId)
+      .where('slug', '=', cat.slug)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+
+    if (existing) continue;
+
+    await ctx.db.insertInto('categories').values({
+      tenant_id: ctx.tenantId,
+      name: cat.name,
+      slug: cat.slug,
+      description: cat.description,
+      is_active: true,
+    }).execute();
   }
 
   console.log(`✓ Seeded ${categories.length} categories`);
@@ -179,18 +221,22 @@ async function seedBrands(ctx: SeedContext): Promise<void> {
   ];
 
   for (const brand of brands) {
-    await ctx.db
-      .insertInto('brands')
-      .values({
-        tenant_id: ctx.tenantId,
-        name: brand.name,
-        slug: brand.slug,
-        description: brand.description,
-      })
-      .onConflict((oc) =>
-        oc.columns(['tenant_id', 'slug']).doNothing()
-      )
-      .execute();
+    const existing = await ctx.db
+      .selectFrom('brands')
+      .select('id')
+      .where('tenant_id', '=', ctx.tenantId)
+      .where('slug', '=', brand.slug)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirst();
+
+    if (existing) continue;
+
+    await ctx.db.insertInto('brands').values({
+      tenant_id: ctx.tenantId,
+      name: brand.name,
+      slug: brand.slug,
+      description: brand.description,
+    }).execute();
   }
 
   console.log(`✓ Seeded ${brands.length} brands`);
@@ -209,21 +255,37 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
     .where('tenant_id', '=', ctx.tenantId)
     .execute();
 
-  const skincare = categories.find((c) => c.slug === 'skincare')?.id;
-  const haircare = categories.find((c) => c.slug === 'haircare')?.id;
-  const makeup = categories.find((c) => c.slug === 'makeup')?.id;
+  const skincareRow = categories.find((c) => c.slug === 'skincare');
+  const haircareRow = categories.find((c) => c.slug === 'haircare');
+  const makeupRow = categories.find((c) => c.slug === 'makeup');
 
-  const dermavive = brands.find((b) => b.slug === 'dermavive')?.id;
-  const hydraglow = brands.find((b) => b.slug === 'hydraglow')?.id;
-  const naturelux = brands.find((b) => b.slug === 'naturelux')?.id;
+  if (!skincareRow || !haircareRow || !makeupRow) {
+    throw new Error('Development seed: missing required category slugs');
+  }
+
+  const dermaviveRow = brands.find((b) => b.slug === 'dermavive');
+  const hydraglowRow = brands.find((b) => b.slug === 'hydraglow');
+  const natureluxRow = brands.find((b) => b.slug === 'naturelux');
+
+  if (!dermaviveRow || !hydraglowRow || !natureluxRow) {
+    throw new Error('Development seed: missing required brand slugs');
+  }
+
+  const skincareId = skincareRow.id;
+  const haircareId = haircareRow.id;
+  const makeupId = makeupRow.id;
+
+  const dermaviveId = dermaviveRow.id;
+  const hydraglowId = hydraglowRow.id;
+  const natureluxId = natureluxRow.id;
 
   const products = [
     {
       name: 'Hydrating Face Serum',
       slug: 'hydrating-face-serum',
       description: 'Deep hydration serum with hyaluronic acid',
-      category_id: skincare,
-      brand_id: hydraglow,
+      category_id: skincareId,
+      brand_id: hydraglowId,
       base_price: '45.00',
       sku: 'HG-SERUM-001',
     },
@@ -231,8 +293,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Gentle Cleansing Foam',
       slug: 'gentle-cleansing-foam',
       description: 'pH-balanced facial cleanser for all skin types',
-      category_id: skincare,
-      brand_id: dermavive,
+      category_id: skincareId,
+      brand_id: dermaviveId,
       base_price: '28.00',
       sku: 'DV-CLEAN-001',
     },
@@ -240,8 +302,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Anti-Aging Night Cream',
       slug: 'anti-aging-night-cream',
       description: 'Rich moisturizer with retinol and peptides',
-      category_id: skincare,
-      brand_id: dermavive,
+      category_id: skincareId,
+      brand_id: dermaviveId,
       base_price: '65.00',
       sku: 'DV-CREAM-001',
     },
@@ -249,8 +311,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Vitamin C Brightening Mask',
       slug: 'vitamin-c-brightening-mask',
       description: 'Weekly treatment for radiant skin',
-      category_id: skincare,
-      brand_id: hydraglow,
+      category_id: skincareId,
+      brand_id: hydraglowId,
       base_price: '38.00',
       sku: 'HG-MASK-001',
     },
@@ -258,8 +320,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Natural Hair Shampoo',
       slug: 'natural-hair-shampoo',
       description: 'Sulfate-free formula with botanical extracts',
-      category_id: haircare,
-      brand_id: naturelux,
+      category_id: haircareId,
+      brand_id: natureluxId,
       base_price: '22.00',
       sku: 'NL-SHAMP-001',
     },
@@ -267,8 +329,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Repairing Hair Conditioner',
       slug: 'repairing-hair-conditioner',
       description: 'Deep conditioning treatment for damaged hair',
-      category_id: haircare,
-      brand_id: naturelux,
+      category_id: haircareId,
+      brand_id: natureluxId,
       base_price: '24.00',
       sku: 'NL-COND-001',
     },
@@ -276,8 +338,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Volumizing Hair Spray',
       slug: 'volumizing-hair-spray',
       description: 'Lightweight hold with natural shine',
-      category_id: haircare,
-      brand_id: hydraglow,
+      category_id: haircareId,
+      brand_id: hydraglowId,
       base_price: '18.00',
       sku: 'HG-SPRAY-001',
     },
@@ -285,8 +347,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Matte Foundation SPF 30',
       slug: 'matte-foundation-spf30',
       description: 'Long-lasting coverage with sun protection',
-      category_id: makeup,
-      brand_id: dermavive,
+      category_id: makeupId,
+      brand_id: dermaviveId,
       base_price: '42.00',
       sku: 'DV-FOUND-001',
     },
@@ -294,8 +356,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Hydrating Lip Gloss',
       slug: 'hydrating-lip-gloss',
       description: 'Sheer color with moisturizing formula',
-      category_id: makeup,
-      brand_id: hydraglow,
+      category_id: makeupId,
+      brand_id: hydraglowId,
       base_price: '16.00',
       sku: 'HG-GLOSS-001',
     },
@@ -303,8 +365,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Natural Blush Palette',
       slug: 'natural-blush-palette',
       description: '4-shade palette for everyday looks',
-      category_id: makeup,
-      brand_id: naturelux,
+      category_id: makeupId,
+      brand_id: natureluxId,
       base_price: '32.00',
       sku: 'NL-BLUSH-001',
     },
@@ -312,8 +374,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Eye Revitalizing Cream',
       slug: 'eye-revitalizing-cream',
       description: 'Reduces puffiness and dark circles',
-      category_id: skincare,
-      brand_id: dermavive,
+      category_id: skincareId,
+      brand_id: dermaviveId,
       base_price: '52.00',
       sku: 'DV-EYE-001',
     },
@@ -321,8 +383,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Daily Sunscreen SPF 50',
       slug: 'daily-sunscreen-spf50',
       description: 'Lightweight protection for daily use',
-      category_id: skincare,
-      brand_id: hydraglow,
+      category_id: skincareId,
+      brand_id: hydraglowId,
       base_price: '26.00',
       sku: 'HG-SUN-001',
     },
@@ -330,8 +392,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Exfoliating Body Scrub',
       slug: 'exfoliating-body-scrub',
       description: 'Natural sugar scrub with essential oils',
-      category_id: skincare,
-      brand_id: naturelux,
+      category_id: skincareId,
+      brand_id: natureluxId,
       base_price: '29.00',
       sku: 'NL-SCRUB-001',
     },
@@ -339,8 +401,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Argan Oil Hair Treatment',
       slug: 'argan-oil-hair-treatment',
       description: 'Nourishing oil for shine and softness',
-      category_id: haircare,
-      brand_id: naturelux,
+      category_id: haircareId,
+      brand_id: natureluxId,
       base_price: '34.00',
       sku: 'NL-OIL-001',
     },
@@ -348,8 +410,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Waterproof Mascara',
       slug: 'waterproof-mascara',
       description: 'Volumizing formula that lasts all day',
-      category_id: makeup,
-      brand_id: dermavive,
+      category_id: makeupId,
+      brand_id: dermaviveId,
       base_price: '19.00',
       sku: 'DV-MASC-001',
     },
@@ -357,8 +419,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Tinted Moisturizer',
       slug: 'tinted-moisturizer',
       description: 'Light coverage with hydration',
-      category_id: makeup,
-      brand_id: hydraglow,
+      category_id: makeupId,
+      brand_id: hydraglowId,
       base_price: '36.00',
       sku: 'HG-TINT-001',
     },
@@ -366,8 +428,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Clarifying Toner',
       slug: 'clarifying-toner',
       description: 'Balances skin pH and minimizes pores',
-      category_id: skincare,
-      brand_id: dermavive,
+      category_id: skincareId,
+      brand_id: dermaviveId,
       base_price: '24.00',
       sku: 'DV-TONE-001',
     },
@@ -375,8 +437,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Curl Defining Gel',
       slug: 'curl-defining-gel',
       description: 'Frizz-free curls without crunch',
-      category_id: haircare,
-      brand_id: hydraglow,
+      category_id: haircareId,
+      brand_id: hydraglowId,
       base_price: '21.00',
       sku: 'HG-GEL-001',
     },
@@ -384,8 +446,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Mineral Eyeshadow Quad',
       slug: 'mineral-eyeshadow-quad',
       description: 'Natural mineral pigments, cruelty-free',
-      category_id: makeup,
-      brand_id: naturelux,
+      category_id: makeupId,
+      brand_id: natureluxId,
       base_price: '28.00',
       sku: 'NL-SHADOW-001',
     },
@@ -393,8 +455,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       name: 'Nourishing Hand Cream',
       slug: 'nourishing-hand-cream',
       description: 'Non-greasy formula with shea butter',
-      category_id: skincare,
-      brand_id: naturelux,
+      category_id: skincareId,
+      brand_id: natureluxId,
       base_price: '14.00',
       sku: 'NL-HAND-001',
     },
@@ -408,6 +470,7 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
       .select('id')
       .where('tenant_id', '=', ctx.tenantId)
       .where('slug', '=', product.slug)
+      .where('deleted_at', 'is', null)
       .executeTakeFirst();
 
     if (existing) {
@@ -421,8 +484,8 @@ async function seedProducts(ctx: SeedContext): Promise<void> {
         name: product.name,
         slug: product.slug,
         description: product.description,
-        category_id: product.category_id ?? 1,
-        brand_id: product.brand_id ?? 1,
+        category_id: product.category_id,
+        brand_id: product.brand_id,
         sku: product.sku,
         is_active: true,
       })
@@ -466,39 +529,103 @@ async function seedCampaign(ctx: SeedContext): Promise<void> {
     .where('slug', '=', 'summer-sale')
     .executeTakeFirst();
 
-  if (existing) {
-    console.log('✓ Campaign already exists');
-    return;
-  }
+  const campaignId = existing?.id;
 
   const now = new Date();
   const validFrom = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000); // 7 days ago
   const validUntil = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000); // 30 days from now
 
+  let resolvedCampaignId = campaignId;
+  if (!resolvedCampaignId) {
+    const created = await ctx.db
+      .insertInto('marketing_campaigns')
+      .values({
+        tenant_id: ctx.tenantId,
+        title: 'Summer Sale',
+        slug: 'summer-sale',
+        description: 'Get 20% off on all skincare products this summer',
+        type: 'campaign',
+        target_type: 'categories',
+        discount_type: 'percent',
+        discount_value: '20.00',
+        valid_from: validFrom,
+        valid_until: validUntil,
+        is_active: true,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+
+    resolvedCampaignId = created.id;
+  }
+
+  const skincareCategory = await ctx.db
+    .selectFrom('categories')
+    .select('id')
+    .where('tenant_id', '=', ctx.tenantId)
+    .where('slug', '=', 'skincare')
+    .where('deleted_at', 'is', null)
+    .executeTakeFirstOrThrow();
+
+  // campaign_targets uses singular target_type: 'category'
   await ctx.db
-    .insertInto('marketing_campaigns')
+    .insertInto('campaign_targets')
     .values({
       tenant_id: ctx.tenantId,
-      title: 'Summer Sale',
-      slug: 'summer-sale',
-      description: 'Get 20% off on all skincare products this summer',
-      type: 'seasonal',
+      campaign_id: resolvedCampaignId,
       target_type: 'category',
-      discount_type: 'percentage',
+      target_id: skincareCategory.id,
+    })
+    .onConflict((oc) =>
+      oc.columns(['campaign_id', 'target_type', 'target_id']).doNothing(),
+    )
+    .execute();
+
+  console.log(campaignId ? '✓ Campaign already exists' : '✓ Seeded campaign');
+}
+
+async function seedPromoCodes(ctx: SeedContext): Promise<void> {
+  const code = 'SUMMER20';
+
+  const existing = await ctx.db
+    .selectFrom('promo_codes')
+    .select('id')
+    .where('tenant_id', '=', ctx.tenantId)
+    .where('code', '=', code)
+    .where('deleted_at', 'is', null)
+    .executeTakeFirst();
+
+  if (existing) {
+    console.log('✓ Promo code already exists');
+    return;
+  }
+
+  const now = new Date();
+  const validFrom = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const validUntil = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+  await ctx.db
+    .insertInto('promo_codes')
+    .values({
+      tenant_id: ctx.tenantId,
+      code,
+      discount_type: 'percent',
       discount_value: '20.00',
+      min_order_amount: '0',
+      max_uses: null,
+      used_count: 0,
       valid_from: validFrom,
       valid_until: validUntil,
       is_active: true,
+      deleted_at: null,
     })
     .execute();
 
-  console.log('✓ Seeded campaign');
+  console.log('✓ Seeded promo code');
 }
 
 async function runSeed(): Promise<SeedStats> {
-  const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-  });
+  const connectionString = resolveDatabaseUrl();
+  const pool = new Pool({ connectionString });
 
   const db = new Kysely<DB>({
     dialect: new PostgresDialect({ pool }),
@@ -525,6 +652,7 @@ async function runSeed(): Promise<SeedStats> {
     await seedBrands(ctx);
     await seedProducts(ctx);
     await seedCampaign(ctx);
+    await seedPromoCodes(ctx);
 
     // Gather stats
     const categoriesCount = await db
@@ -548,6 +676,14 @@ async function runSeed(): Promise<SeedStats> {
       .executeTakeFirstOrThrow()
       .then((r) => r.count);
 
+    const promotionsCount = await db
+      .selectFrom('promo_codes')
+      .select((eb) => eb.fn.countAll<number>().as('count'))
+      .where('tenant_id', '=', tenantId)
+      .where('deleted_at', 'is', null)
+      .executeTakeFirstOrThrow()
+      .then((r) => r.count);
+
     return {
       tenant: 'Demo Store',
       adminEmail: 'admin@demo.com',
@@ -555,6 +691,7 @@ async function runSeed(): Promise<SeedStats> {
       categories: categoriesCount,
       brands: brandsCount,
       products: productsCount,
+      promotions: promotionsCount,
     };
   } finally {
     await db.destroy();
@@ -577,6 +714,7 @@ Password:      ${stats.adminPassword}
 Categories:    ${stats.categories}
 Brands:        ${stats.brands}
 Products:      ${stats.products}
+Promotions:    ${stats.promotions}
 
 Next steps:
 - Start backend:  npm run dev

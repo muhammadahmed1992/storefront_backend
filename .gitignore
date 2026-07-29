@@ -142,4 +142,6 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
 
-uploads/
+# Runtime user-uploaded files only (do not ignore src/modules/uploads/ source)
+/uploads/
+/wwwroot/uploads/

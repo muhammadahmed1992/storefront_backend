@@ -110,7 +110,7 @@ export class ReviewsController {
     @Param('productId', ParseIntPipe) productId: number,
     @GetTenant() _tenant: TenantContext,
   ) {
-    return this.reviewsService.getUserReviewForProduct(req.user.id, productId);
+    return this.reviewsService.getUserReviewContext(req.user.id, productId);
   }
 
   @Post()

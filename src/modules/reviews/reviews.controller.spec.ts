@@ -10,7 +10,7 @@ describe('ReviewsController', () => {
     getProductReviews: jest.fn(),
     getProductStats: jest.fn(),
     getPublicReviewById: jest.fn(),
-    getUserReviewForProduct: jest.fn(),
+    getUserReviewContext: jest.fn(),
     createReview: jest.fn(),
     updateReview: jest.fn(),
     deleteReview: jest.fn(),

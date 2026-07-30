@@ -41,6 +41,11 @@ export interface ReviewStatsResponse {
   }[];
 }
 
+export interface UserReviewContextResponse {
+  review: AdminReviewResponse | null;
+  canReview: boolean;
+}
+
 function mapPublicReview(row: ReviewRow): PublicReviewResponse {
   return {
     id: row.id,
@@ -127,13 +132,17 @@ export class ReviewsService {
     return mapPublicReview(review);
   }
 
-  async getUserReviewForProduct(
+  async getUserReviewContext(
     userId: number,
     productId: number,
-  ): Promise<AdminReviewResponse | null> {
+  ): Promise<UserReviewContextResponse> {
     await this.ensureProductReviewable(productId);
     const review = await this.repository.findByUserAndProduct(userId, productId);
-    return review ? mapAdminReview(review) : null;
+    if (review) {
+      return { review: mapAdminReview(review), canReview: false };
+    }
+    const canReview = await this.repository.hasCompletedPurchase(userId, productId);
+    return { review: null, canReview };
   }
 
   async createReview(

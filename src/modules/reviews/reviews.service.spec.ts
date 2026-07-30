@@ -196,6 +196,38 @@ describe('ReviewsService', () => {
     });
   });
 
+  describe('getUserReviewContext', () => {
+    it('returns existing review with canReview false', async () => {
+      mockRepository.findByUserAndProduct.mockResolvedValue(baseReview);
+
+      const result = await service.getUserReviewContext(1, 1);
+
+      expect(result.review?.id).toBe(1);
+      expect(result.canReview).toBe(false);
+      expect(mockRepository.hasCompletedPurchase).not.toHaveBeenCalled();
+    });
+
+    it('returns canReview true when no review and verified purchase', async () => {
+      mockRepository.findByUserAndProduct.mockResolvedValue(null);
+      mockRepository.hasCompletedPurchase.mockResolvedValue(true);
+
+      const result = await service.getUserReviewContext(1, 1);
+
+      expect(result.review).toBeNull();
+      expect(result.canReview).toBe(true);
+    });
+
+    it('returns canReview false when no review and no purchase', async () => {
+      mockRepository.findByUserAndProduct.mockResolvedValue(null);
+      mockRepository.hasCompletedPurchase.mockResolvedValue(false);
+
+      const result = await service.getUserReviewContext(1, 1);
+
+      expect(result.review).toBeNull();
+      expect(result.canReview).toBe(false);
+    });
+  });
+
   describe('adminUpdateStatus', () => {
     it('syncs is_approved when approving', async () => {
       mockRepository.findById.mockResolvedValue(baseReview);

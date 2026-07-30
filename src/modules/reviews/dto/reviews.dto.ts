@@ -90,7 +90,7 @@ export class AdminReviewQueryDto extends ReviewQueryDto {
   @ApiPropertyOptional({ description: 'Search in review content' })
   @IsOptional()
   @IsString()
-  @MaxLength(200)
+  @MaxLength(1000)
   search?: string;
 }
 

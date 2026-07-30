@@ -8,13 +8,13 @@ import {
 import {
   ReviewsRepository,
   ReviewRow,
-  ReviewWithUserInfo,
   ProductReviewStats,
   ReviewStatus,
   CreateReviewData,
   UpdateReviewData,
 } from './reviews.repository';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
+import { buildPaginationMeta } from '@Common/query/pagination.util';
 
 export interface ReviewResponse {
   id: number;
@@ -96,7 +96,10 @@ export class ReviewsService {
     });
 
     const mappedItems = items.map(mapReview);
-    return buildPaginatedResponse(mappedItems, { page, limit, total });
+    return buildPaginatedResponse(
+      mappedItems,
+      buildPaginationMeta(page, limit, total)
+    );
   }
 
   async getProductStats(productId: number): Promise<ReviewStatsResponse> {
@@ -246,7 +249,10 @@ export class ReviewsService {
       },
     }));
 
-    return buildPaginatedResponse(mappedItems, { page, limit, total });
+    return buildPaginatedResponse(
+      mappedItems,
+      buildPaginationMeta(page, limit, total)
+    );
   }
 
   async adminUpdateStatus(reviewId: number, status: ReviewStatus): Promise<ReviewResponse> {

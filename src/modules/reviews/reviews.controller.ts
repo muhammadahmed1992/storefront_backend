@@ -12,7 +12,6 @@ import {
   HttpStatus,
   UseGuards,
   Request,
-  Optional,
 } from '@nestjs/common';
 import {
   ApiTags,

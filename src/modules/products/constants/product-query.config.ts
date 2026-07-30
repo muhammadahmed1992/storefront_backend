@@ -1,11 +1,12 @@
 import { FilterOperator, SortDirection } from '@Common/query/parsed-query.types';
 
-export type ProductSortKind = 'column' | 'effectivePrice';
+export type ProductSortKind = 'column' | 'effectivePrice' | 'salesCount';
 export type ProductFilterKind =
   | 'column'
   | 'effectivePriceMin'
   | 'effectivePriceMax'
-  | 'purchasable';
+  | 'purchasable'
+  | 'onSale';
 
 export interface ProductSortDefinition {
   dbColumn: string;
@@ -29,6 +30,9 @@ export const PRODUCT_QUERY_CONFIG = {
     created_at: { dbColumn: 'created_at', kind: 'column' },
     updated_at: { dbColumn: 'updated_at', kind: 'column' },
     selling_price: { dbColumn: 'selling_price', kind: 'effectivePrice' },
+    newest: { dbColumn: 'created_at', kind: 'column' },
+    salesCount: { dbColumn: 'sales_count', kind: 'salesCount' },
+    sales_count: { dbColumn: 'sales_count', kind: 'salesCount' },
   },
   filterable: {
     categoryId: { kind: 'column', column: 'p.category_id' },
@@ -36,6 +40,7 @@ export const PRODUCT_QUERY_CONFIG = {
     minPrice: { kind: 'effectivePriceMin', operator: 'gte' },
     maxPrice: { kind: 'effectivePriceMax', operator: 'lte' },
     purchasable: { kind: 'purchasable', operator: 'eq' },
+    onSale: { kind: 'onSale', operator: 'eq' },
     name: { kind: 'column', column: 'p.name' },
     slug: { kind: 'column', column: 'p.slug' },
     isActive: { kind: 'column', column: 'p.is_active' },

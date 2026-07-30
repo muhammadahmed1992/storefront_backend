@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { WishlistRepository, WishlistItemWithProduct } from './wishlist.repository';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
+import { buildPaginationMeta } from '@Common/query/pagination.util';
 
 export interface WishlistResponse {
   id: number;
@@ -56,11 +57,10 @@ export class WishlistService {
     const { items, total } = await this.repository.findByUser(userId, page, limit);
     const mappedItems = items.map(mapWishlistItem);
 
-    return buildPaginatedResponse(mappedItems, {
-      page,
-      limit,
-      total,
-    });
+    return buildPaginatedResponse(
+      mappedItems,
+      buildPaginationMeta(page, limit, total)
+    );
   }
 
   async getWishlistProductIds(userId: number): Promise<number[]> {

@@ -18,6 +18,7 @@ import { StorefrontModule } from './modules/storefront/storefront.module';
 import { StorefrontHtmlModule } from './modules/storefront-html/storefront-html.module';
 import { StorefrontHtmlCacheModule } from './modules/storefront-html/storefront-html-cache.module';
 import { OrdersModule } from './modules/orders/orders.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
 import { CommonModule } from './common/common.module';
 import { validate } from './config/env.validation';
 import { buildLoggerParams } from './config/logging.config';
@@ -52,6 +53,7 @@ import { buildLoggerParams } from './config/logging.config';
     StorefrontHtmlCacheModule,
     StorefrontHtmlModule,
     OrdersModule,
+    ReviewsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

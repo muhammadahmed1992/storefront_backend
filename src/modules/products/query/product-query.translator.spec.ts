@@ -92,6 +92,21 @@ describe('applyProductListFilters', () => {
     applyProductListFilters(query, context);
     expect(query.leftJoin).toHaveBeenCalledTimes(1);
   });
+
+  it('joins sales-count subquery when sorting by sales_count', () => {
+    const context = createContext({
+      parsedQuery: {
+        page: 1,
+        pageSize: 20,
+        orderBy: { field: 'sales_count', direction: 'desc' },
+        where: { and: [], or: [] },
+      },
+    });
+
+    const query = createMockQuery();
+    applyProductListFilters(query, context);
+    expect(query.leftJoin).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('applyProductListOrderBy', () => {
@@ -127,6 +142,29 @@ describe('applyProductListOrderBy', () => {
     );
 
     expect(query.orderBy).toHaveBeenCalledWith('pp.min_effective_price', 'asc');
+  });
+
+  it('sorts by joined sales count column', () => {
+    const query = createMockQuery();
+    applyProductListOrderBy(
+      query,
+      createContext({
+        parsedQuery: {
+          page: 1,
+          pageSize: 20,
+          orderBy: { field: 'sales_count', direction: 'desc' },
+          where: { and: [], or: [] },
+        },
+      }),
+    );
+
+    expect(query.orderBy).toHaveBeenCalledTimes(2);
+    expect(query.orderBy).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      'desc',
+    );
+    expect(query.orderBy).toHaveBeenNthCalledWith(2, 'p.created_at', 'desc');
   });
 });
 

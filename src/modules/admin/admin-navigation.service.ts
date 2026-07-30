@@ -35,7 +35,7 @@ export class AdminNavigationService {
 
     const items = Array.isArray(row.value_json) ? row.value_json : [];
     
-    // Enrich each brand with its associated categories from products
+    // Enrich each brand with slug + associated categories from products
     const enrichedItems = await this.enrichNavigationWithCategories(tenantId, items);
 
     return {
@@ -55,24 +55,36 @@ export class AdminNavigationService {
     const brandIds = items.map((item) => item.brand_id).filter((id) => id > 0);
     if (!brandIds.length) return items;
 
-    // Single query: get all categories for all brands via products
-    const brandCategories = await this.db
-      .selectFrom('products')
-      .innerJoin('categories', 'categories.id', 'products.category_id')
-      .select([
-        'products.brand_id',
-        'categories.id as category_id',
-        'categories.name as category_name',
-        'categories.slug as category_slug',
-        'categories.image_url as category_image_url',
-      ])
-      .where('products.tenant_id', '=', tenantId)
-      .where('products.brand_id', 'in', brandIds)
-      .where('products.deleted_at', 'is', null)
-      .where('categories.deleted_at', 'is', null)
-      .where('categories.is_active', '=', true)
-      .distinct()
-      .execute();
+    const [brandRows, brandCategories] = await Promise.all([
+      this.db
+        .selectFrom('brands')
+        .select(['id', 'slug'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', 'in', brandIds)
+        .where('deleted_at', 'is', null)
+        .execute(),
+      this.db
+        .selectFrom('products')
+        .innerJoin('categories', 'categories.id', 'products.category_id')
+        .select([
+          'products.brand_id',
+          'categories.id as category_id',
+          'categories.name as category_name',
+          'categories.slug as category_slug',
+          'categories.image_url as category_image_url',
+        ])
+        .where('products.tenant_id', '=', tenantId)
+        .where('products.brand_id', 'in', brandIds)
+        .where('products.deleted_at', 'is', null)
+        .where('categories.deleted_at', 'is', null)
+        .where('categories.is_active', '=', true)
+        .distinct()
+        .execute(),
+    ]);
+
+    const slugMap = new Map<number, string>(
+      brandRows.map((row) => [Number(row.id), String(row.slug ?? '')]),
+    );
 
     // Build lookup map: brandId -> categories[]
     const categoryMap = new Map<number, any[]>();
@@ -88,11 +100,29 @@ export class AdminNavigationService {
       });
     }
 
-    // Enrich items with discovered categories
+    // Enrich items with canonical brand slugs and discovered categories
     return items.map((item) => ({
       ...item,
+      brand_slug: this.resolveCanonicalBrandSlug(
+        item.brand_slug,
+        slugMap.get(item.brand_id),
+      ),
       categories: categoryMap.get(item.brand_id) || [],
     }));
+  }
+
+  /** DB slug wins; never persist a numeric placeholder as brand_slug. */
+  private resolveCanonicalBrandSlug(
+    stored: string | undefined,
+    fromDb: string | undefined,
+  ): string | undefined {
+    const dbSlug = String(fromDb ?? '').trim();
+    if (dbSlug && !/^\d+$/.test(dbSlug)) return dbSlug;
+
+    const storedSlug = String(stored ?? '').trim();
+    if (storedSlug && !/^\d+$/.test(storedSlug)) return storedSlug;
+
+    return undefined;
   }
 
   async saveNavigation(tenantId: number, items: NavigationItemDto[]) {

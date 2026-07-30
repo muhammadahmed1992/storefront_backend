@@ -138,6 +138,62 @@ export interface CategoryBrands {
   tenant_id: number;
 }
 
+export interface CmsBranding {
+  created_at: Generated<Timestamp | null>;
+  favicon_url: string | null;
+  id: Generated<number>;
+  logo_dark_url: string | null;
+  logo_url: string | null;
+  og_image_url: string | null;
+  primary_color: string | null;
+  secondary_color: string | null;
+  store_name: string | null;
+  store_tagline: string | null;
+  tenant_id: number;
+  updated_at: Generated<Timestamp | null>;
+}
+
+export interface CmsHeroSlides {
+  created_at: Generated<Timestamp | null>;
+  cta_text: string | null;
+  cta_url: string | null;
+  desktop_image_url: string | null;
+  display_order: Generated<number | null>;
+  heading: string | null;
+  id: Generated<number>;
+  is_active: Generated<boolean | null>;
+  mobile_image_url: string | null;
+  subheading: string | null;
+  tenant_id: number;
+  updated_at: Generated<Timestamp | null>;
+}
+
+export interface CmsHomepageSections {
+  config_json: Generated<Json | null>;
+  created_at: Generated<Timestamp | null>;
+  display_order: Generated<number | null>;
+  id: Generated<number>;
+  is_visible: Generated<boolean | null>;
+  section_type: string;
+  tenant_id: number;
+  updated_at: Generated<Timestamp | null>;
+}
+
+export interface CmsMedia {
+  alt_text: string | null;
+  created_at: Generated<Timestamp | null>;
+  filename: string;
+  folder: Generated<string | null>;
+  height: number | null;
+  id: Generated<number>;
+  mime_type: string | null;
+  original_filename: string;
+  size_bytes: number | null;
+  tenant_id: number;
+  url: string;
+  width: number | null;
+}
+
 export interface Currency {
   code: Generated<string | null>;
   created_at: Generated<Timestamp | null>;
@@ -271,11 +327,17 @@ export interface ProductReviews {
   comment: string;
   created_at: Generated<Timestamp | null>;
   display_name: string;
+  helpful_count: Generated<number | null>;
   id: Generated<number>;
   is_approved: Generated<boolean | null>;
   product_id: number;
   rating: number;
+  status: Generated<string | null>;
   tenant_id: number;
+  title: string | null;
+  updated_at: Generated<Timestamp | null>;
+  user_id: number | null;
+  verified_purchase: Generated<boolean | null>;
 }
 
 export interface Products {
@@ -395,6 +457,15 @@ export interface VariantAdditionalContents {
   variant_id: number;
 }
 
+export interface Wishlists {
+  created_at: Generated<Timestamp | null>;
+  id: Generated<number>;
+  product_id: number;
+  tenant_id: number;
+  user_id: number;
+  variant_id: number | null;
+}
+
 export interface DB {
   addresses: Addresses;
   admin_notifications: AdminNotifications;
@@ -406,6 +477,10 @@ export interface DB {
   cart_items: CartItems;
   categories: Categories;
   category_brands: CategoryBrands;
+  cms_branding: CmsBranding;
+  cms_hero_slides: CmsHeroSlides;
+  cms_homepage_sections: CmsHomepageSections;
+  cms_media: CmsMedia;
   currency: Currency;
   ingredients: Ingredients;
   marketing_campaigns: MarketingCampaigns;
@@ -427,4 +502,5 @@ export interface DB {
   user_roles: UserRoles;
   users: Users;
   variant_additional_contents: VariantAdditionalContents;
+  wishlists: Wishlists;
 }

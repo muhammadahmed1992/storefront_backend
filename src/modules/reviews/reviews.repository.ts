@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { DB } from '@DataAccess/database.types';
+import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { BaseRepository } from '@DataAccess/base.repository';
 
 export type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'hidden';
@@ -58,7 +59,7 @@ export interface UpdateReviewData {
 
 @Injectable()
 export class ReviewsRepository extends BaseRepository {
-  constructor(db: Kysely<DB>) {
+  constructor(@Inject(DATABASE_CONNECTION) db: Kysely<DB>) {
     super(db);
   }
 

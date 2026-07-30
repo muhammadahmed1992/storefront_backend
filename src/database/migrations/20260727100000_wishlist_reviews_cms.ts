@@ -89,13 +89,12 @@ export async function up(db: Kysely<any>): Promise<void> {
     .execute();
 
   // Unique constraint: one review per user per product per tenant
-  await db.schema
-    .createIndex('idx_reviews_unique_user_product')
-    .on('product_reviews')
-    .columns(['tenant_id', 'user_id', 'product_id'])
-    .unique()
-    .where(sql`user_id IS NOT NULL`)
-    .execute();
+  // Note: Partial unique index (WHERE user_id IS NOT NULL) created via raw SQL
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_unique_user_product
+    ON product_reviews (tenant_id, user_id, product_id)
+    WHERE user_id IS NOT NULL
+  `.execute(db);
 
   // ═══════════════════════════════════════════════════════════════
   // PART 3: CMS TABLES

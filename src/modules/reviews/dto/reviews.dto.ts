@@ -8,18 +8,6 @@ export class CreateReviewDto {
   @Type(() => Number)
   productId: number;
 
-  @ApiProperty({ description: 'Display name for the review' })
-  @IsString()
-  @MinLength(2)
-  @MaxLength(100)
-  displayName: string;
-
-  @ApiPropertyOptional({ description: 'Review title' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  title?: string;
-
   @ApiProperty({ description: 'Rating (1-5)', minimum: 1, maximum: 5 })
   @IsInt()
   @Min(1)
@@ -29,18 +17,12 @@ export class CreateReviewDto {
 
   @ApiProperty({ description: 'Review comment' })
   @IsString()
-  @MinLength(10)
-  @MaxLength(5000)
+  @MinLength(1)
+  @MaxLength(200)
   comment: string;
 }
 
 export class UpdateReviewDto {
-  @ApiPropertyOptional({ description: 'Review title' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  title?: string;
-
   @ApiPropertyOptional({ description: 'Rating (1-5)', minimum: 1, maximum: 5 })
   @IsOptional()
   @IsInt()
@@ -52,8 +34,8 @@ export class UpdateReviewDto {
   @ApiPropertyOptional({ description: 'Review comment' })
   @IsOptional()
   @IsString()
-  @MinLength(10)
-  @MaxLength(5000)
+  @MinLength(1)
+  @MaxLength(200)
   comment?: string;
 }
 
@@ -75,11 +57,19 @@ export class ReviewQueryDto {
 
   @ApiPropertyOptional({
     description: 'Sort by',
-    enum: ['newest', 'oldest', 'highest', 'lowest', 'helpful'],
+    enum: ['newest', 'oldest', 'highest', 'lowest'],
   })
   @IsOptional()
-  @IsIn(['newest', 'oldest', 'highest', 'lowest', 'helpful'])
-  sortBy?: 'newest' | 'oldest' | 'highest' | 'lowest' | 'helpful' = 'newest';
+  @IsIn(['newest', 'oldest', 'highest', 'lowest'])
+  sortBy?: 'newest' | 'oldest' | 'highest' | 'lowest' = 'newest';
+
+  @ApiPropertyOptional({ description: 'Filter by star rating (1-5)' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  @Type(() => Number)
+  rating?: number;
 }
 
 export class AdminReviewQueryDto extends ReviewQueryDto {
@@ -100,6 +90,7 @@ export class AdminReviewQueryDto extends ReviewQueryDto {
   @ApiPropertyOptional({ description: 'Search in review content' })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   search?: string;
 }
 

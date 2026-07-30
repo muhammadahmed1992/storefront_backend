@@ -32,7 +32,6 @@ import {
   BulkReviewActionDto,
 } from './dto/reviews.dto';
 import { JwtAuthGuard } from '@Common/guards/jwt-auth.guard';
-import { OptionalJwtAuthGuard } from '@Common/guards/optional-jwt-auth.guard';
 import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
 import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator';
@@ -43,36 +42,61 @@ import { TenantAdminAuth } from '@Common/decorators/tenant-admin-auth.decorator'
 export class ReviewsController {
   constructor(private readonly reviewsService: ReviewsService) {}
 
-  // Public endpoints
-  @Get('product/:productId')
-  @ApiOperation({ summary: 'Get reviews for a product' })
-  @ApiParam({ name: 'productId', type: Number })
-  async getProductReviews(
-    @Param('productId', ParseIntPipe) productId: number,
-    @Query() query: ReviewQueryDto,
+  // Admin endpoints (static paths first)
+  @Get('admin/list')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Get all reviews for admin' })
+  async getAdminReviews(
+    @Query() query: AdminReviewQueryDto,
     @GetTenant() _tenant: TenantContext,
   ) {
-    return this.reviewsService.getProductReviews(productId, query);
+    return this.reviewsService.getReviewsForAdmin(query);
   }
 
-  @Get('product/:productId/stats')
-  @ApiOperation({ summary: 'Get review statistics for a product' })
-  @ApiParam({ name: 'productId', type: Number })
-  async getProductStats(
-    @Param('productId', ParseIntPipe) productId: number,
+  @Put('admin/bulk/status')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Bulk update review status' })
+  @HttpCode(HttpStatus.OK)
+  async adminBulkUpdateStatus(
+    @Body() dto: BulkUpdateStatusDto,
     @GetTenant() _tenant: TenantContext,
   ) {
-    return this.reviewsService.getProductStats(productId);
+    return this.reviewsService.adminBulkUpdateStatus(dto.ids, dto.status);
   }
 
-  @Get(':id')
-  @ApiOperation({ summary: 'Get a single review' })
+  @Delete('admin/bulk')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Bulk delete reviews' })
+  @HttpCode(HttpStatus.OK)
+  async adminBulkDelete(
+    @Body() dto: BulkReviewActionDto,
+    @GetTenant() _tenant: TenantContext,
+  ) {
+    return this.reviewsService.adminBulkDelete(dto.ids);
+  }
+
+  @Put('admin/:id/status')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Update review status' })
   @ApiParam({ name: 'id', type: Number })
-  async getReview(
+  async adminUpdateStatus(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateReviewStatusDto,
+    @GetTenant() _tenant: TenantContext,
+  ) {
+    return this.reviewsService.adminUpdateStatus(id, dto.status);
+  }
+
+  @Delete('admin/:id')
+  @TenantAdminAuth()
+  @ApiOperation({ summary: 'Admin delete review' })
+  @ApiParam({ name: 'id', type: Number })
+  @HttpCode(HttpStatus.OK)
+  async adminDeleteReview(
     @Param('id', ParseIntPipe) id: number,
     @GetTenant() _tenant: TenantContext,
   ) {
-    return this.reviewsService.getReviewById(id);
+    return this.reviewsService.adminDeleteReview(id);
   }
 
   // Authenticated user endpoints
@@ -90,7 +114,7 @@ export class ReviewsController {
   }
 
   @Post()
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a review' })
   @ApiResponse({ status: 201, description: 'Review created' })
@@ -99,8 +123,39 @@ export class ReviewsController {
     @Body() dto: CreateReviewDto,
     @GetTenant() _tenant: TenantContext,
   ) {
-    const userId = req.user?.id ?? null;
-    return this.reviewsService.createReview(userId, dto);
+    return this.reviewsService.createReview(req.user.id, dto);
+  }
+
+  // Public product endpoints
+  @Get('product/:productId/stats')
+  @ApiOperation({ summary: 'Get review statistics for a product' })
+  @ApiParam({ name: 'productId', type: Number })
+  async getProductStats(
+    @Param('productId', ParseIntPipe) productId: number,
+    @GetTenant() _tenant: TenantContext,
+  ) {
+    return this.reviewsService.getProductStats(productId);
+  }
+
+  @Get('product/:productId')
+  @ApiOperation({ summary: 'Get reviews for a product' })
+  @ApiParam({ name: 'productId', type: Number })
+  async getProductReviews(
+    @Param('productId', ParseIntPipe) productId: number,
+    @Query() query: ReviewQueryDto,
+    @GetTenant() _tenant: TenantContext,
+  ) {
+    return this.reviewsService.getProductReviews(productId, query);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get a single approved review' })
+  @ApiParam({ name: 'id', type: Number })
+  async getReview(
+    @Param('id', ParseIntPipe) id: number,
+    @GetTenant() _tenant: TenantContext,
+  ) {
+    return this.reviewsService.getPublicReviewById(id);
   }
 
   @Put(':id')
@@ -129,73 +184,5 @@ export class ReviewsController {
     @GetTenant() _tenant: TenantContext,
   ) {
     return this.reviewsService.deleteReview(id, req.user.id);
-  }
-
-  @Post(':id/helpful')
-  @ApiOperation({ summary: 'Mark review as helpful' })
-  @ApiParam({ name: 'id', type: Number })
-  @HttpCode(HttpStatus.OK)
-  async markHelpful(
-    @Param('id', ParseIntPipe) id: number,
-    @GetTenant() _tenant: TenantContext,
-  ) {
-    return this.reviewsService.markHelpful(id);
-  }
-
-  // Admin endpoints
-  @Get('admin/list')
-  @TenantAdminAuth()
-  @ApiOperation({ summary: 'Get all reviews for admin' })
-  async getAdminReviews(
-    @Query() query: AdminReviewQueryDto,
-    @GetTenant() _tenant: TenantContext,
-  ) {
-    return this.reviewsService.getReviewsForAdmin(query);
-  }
-
-  @Put('admin/:id/status')
-  @TenantAdminAuth()
-  @ApiOperation({ summary: 'Update review status' })
-  @ApiParam({ name: 'id', type: Number })
-  async adminUpdateStatus(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateReviewStatusDto,
-    @GetTenant() _tenant: TenantContext,
-  ) {
-    return this.reviewsService.adminUpdateStatus(id, dto.status);
-  }
-
-  @Put('admin/bulk/status')
-  @TenantAdminAuth()
-  @ApiOperation({ summary: 'Bulk update review status' })
-  @HttpCode(HttpStatus.OK)
-  async adminBulkUpdateStatus(
-    @Body() dto: BulkUpdateStatusDto,
-    @GetTenant() _tenant: TenantContext,
-  ) {
-    return this.reviewsService.adminBulkUpdateStatus(dto.ids, dto.status);
-  }
-
-  @Delete('admin/:id')
-  @TenantAdminAuth()
-  @ApiOperation({ summary: 'Admin delete review' })
-  @ApiParam({ name: 'id', type: Number })
-  @HttpCode(HttpStatus.OK)
-  async adminDeleteReview(
-    @Param('id', ParseIntPipe) id: number,
-    @GetTenant() _tenant: TenantContext,
-  ) {
-    return this.reviewsService.adminDeleteReview(id);
-  }
-
-  @Delete('admin/bulk')
-  @TenantAdminAuth()
-  @ApiOperation({ summary: 'Bulk delete reviews' })
-  @HttpCode(HttpStatus.OK)
-  async adminBulkDelete(
-    @Body() dto: BulkReviewActionDto,
-    @GetTenant() _tenant: TenantContext,
-  ) {
-    return this.reviewsService.adminBulkDelete(dto.ids);
   }
 }

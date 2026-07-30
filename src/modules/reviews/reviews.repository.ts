@@ -3,6 +3,7 @@ import { Kysely, sql } from 'kysely';
 import { DB } from '@DataAccess/database.types';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { BaseRepository } from '@DataAccess/base.repository';
+import { REVENUE_ELIGIBLE_STATUS_ID } from '@Common/utils/order-revenue.util';
 
 export type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'hidden';
 
@@ -41,21 +42,19 @@ export interface ProductReviewStats {
 
 export interface CreateReviewData {
   product_id: number;
-  user_id?: number | null;
+  user_id: number;
   display_name: string;
-  title?: string | null;
   rating: number;
   comment: string;
-  verified_purchase?: boolean;
-  status?: ReviewStatus;
 }
 
 export interface UpdateReviewData {
-  title?: string | null;
   rating?: number;
   comment?: string;
   status?: ReviewStatus;
 }
+
+const DISPLAY_NAME_MAX_LENGTH = 100;
 
 @Injectable()
 export class ReviewsRepository extends BaseRepository {
@@ -63,16 +62,45 @@ export class ReviewsRepository extends BaseRepository {
     super(db);
   }
 
+  truncateDisplayName(firstName: string | null | undefined): string {
+    const trimmed = (firstName ?? 'Customer').trim() || 'Customer';
+    return trimmed.length > DISPLAY_NAME_MAX_LENGTH
+      ? trimmed.slice(0, DISPLAY_NAME_MAX_LENGTH)
+      : trimmed;
+  }
+
+  async getUserFirstName(userId: number): Promise<string | null> {
+    const row = await this.db
+      .selectFrom('users')
+      .select('first_name')
+      .where('id', '=', userId)
+      .where('tenant_id', '=', this.tenantId)
+      .executeTakeFirst();
+    return row?.first_name ?? null;
+  }
+
+  async isProductReviewable(productId: number): Promise<boolean> {
+    const product = await this.db
+      .selectFrom('products')
+      .select(['id', 'is_active', 'deleted_at'])
+      .where('tenant_id', '=', this.tenantId)
+      .where('id', '=', productId)
+      .executeTakeFirst();
+
+    return !!product && product.deleted_at == null && product.is_active === true;
+  }
+
   async findByProduct(
     productId: number,
     options: {
       status?: ReviewStatus | ReviewStatus[];
+      rating?: number;
       page?: number;
       limit?: number;
-      sortBy?: 'newest' | 'oldest' | 'highest' | 'lowest' | 'helpful';
+      sortBy?: 'newest' | 'oldest' | 'highest' | 'lowest';
     } = {},
   ): Promise<{ items: ReviewRow[]; total: number }> {
-    const { status = 'approved', page = 1, limit = 10, sortBy = 'newest' } = options;
+    const { status = 'approved', page = 1, limit = 10, sortBy = 'newest', rating } = options;
     const offset = (page - 1) * limit;
 
     let query = this.db
@@ -80,14 +108,16 @@ export class ReviewsRepository extends BaseRepository {
       .where('tenant_id', '=', this.tenantId)
       .where('product_id', '=', productId);
 
-    // Apply status filter
     if (Array.isArray(status)) {
       query = query.where('status', 'in', status);
     } else {
       query = query.where('status', '=', status);
     }
 
-    // Apply sorting
+    if (rating != null) {
+      query = query.where('rating', '=', rating);
+    }
+
     switch (sortBy) {
       case 'oldest':
         query = query.orderBy('created_at', 'asc');
@@ -98,27 +128,25 @@ export class ReviewsRepository extends BaseRepository {
       case 'lowest':
         query = query.orderBy('rating', 'asc').orderBy('created_at', 'desc');
         break;
-      case 'helpful':
-        query = query.orderBy('helpful_count', 'desc').orderBy('created_at', 'desc');
-        break;
       case 'newest':
       default:
         query = query.orderBy('created_at', 'desc');
     }
 
+    let countQuery = this.db
+      .selectFrom('product_reviews')
+      .select(sql<number>`count(*)::int`.as('count'))
+      .where('tenant_id', '=', this.tenantId)
+      .where('product_id', '=', productId)
+      .where('status', Array.isArray(status) ? 'in' : '=', status);
+
+    if (rating != null) {
+      countQuery = countQuery.where('rating', '=', rating);
+    }
+
     const [items, countResult] = await Promise.all([
-      query
-        .selectAll()
-        .limit(limit)
-        .offset(offset)
-        .execute(),
-      this.db
-        .selectFrom('product_reviews')
-        .select(sql<number>`count(*)::int`.as('count'))
-        .where('tenant_id', '=', this.tenantId)
-        .where('product_id', '=', productId)
-        .where('status', Array.isArray(status) ? 'in' : '=', status)
-        .executeTakeFirst(),
+      query.selectAll().limit(limit).offset(offset).execute(),
+      countQuery.executeTakeFirst(),
     ]);
 
     return {
@@ -133,6 +161,17 @@ export class ReviewsRepository extends BaseRepository {
       .selectAll()
       .where('tenant_id', '=', this.tenantId)
       .where('id', '=', id)
+      .executeTakeFirst();
+    return result as ReviewRow | null;
+  }
+
+  async findApprovedById(id: number): Promise<ReviewRow | null> {
+    const result = await this.db
+      .selectFrom('product_reviews')
+      .selectAll()
+      .where('tenant_id', '=', this.tenantId)
+      .where('id', '=', id)
+      .where('status', '=', 'approved')
       .executeTakeFirst();
     return result as ReviewRow | null;
   }
@@ -184,14 +223,14 @@ export class ReviewsRepository extends BaseRepository {
       .values({
         tenant_id: this.tenantId,
         product_id: data.product_id,
-        user_id: data.user_id ?? null,
+        user_id: data.user_id,
         display_name: data.display_name,
-        title: data.title ?? null,
+        title: null,
         rating: data.rating,
         comment: data.comment,
-        verified_purchase: data.verified_purchase ?? false,
-        status: data.status ?? 'pending',
-        is_approved: data.status === 'approved',
+        verified_purchase: true,
+        status: 'pending',
+        is_approved: false,
       })
       .returningAll()
       .executeTakeFirstOrThrow();
@@ -199,11 +238,10 @@ export class ReviewsRepository extends BaseRepository {
   }
 
   async update(id: number, data: UpdateReviewData): Promise<ReviewRow> {
-    const updateData: any = {
+    const updateData: Record<string, unknown> = {
       updated_at: sql`CURRENT_TIMESTAMP`,
     };
 
-    if (data.title !== undefined) updateData.title = data.title;
     if (data.rating !== undefined) updateData.rating = data.rating;
     if (data.comment !== undefined) updateData.comment = data.comment;
     if (data.status !== undefined) {
@@ -230,18 +268,6 @@ export class ReviewsRepository extends BaseRepository {
     return (result[0]?.numDeletedRows ?? 0) > 0;
   }
 
-  async incrementHelpful(id: number): Promise<void> {
-    await this.db
-      .updateTable('product_reviews')
-      .set({
-        helpful_count: sql`COALESCE(helpful_count, 0) + 1`,
-      })
-      .where('tenant_id', '=', this.tenantId)
-      .where('id', '=', id)
-      .execute();
-  }
-
-  // Admin methods
   async findAllForAdmin(options: {
     status?: ReviewStatus | ReviewStatus[];
     productId?: number;
@@ -275,9 +301,8 @@ export class ReviewsRepository extends BaseRepository {
         eb.or([
           eb('pr.display_name', 'ilike', `%${search}%`),
           eb('pr.comment', 'ilike', `%${search}%`),
-          eb('pr.title', 'ilike', `%${search}%`),
           eb('p.name', 'ilike', `%${search}%`),
-        ])
+        ]),
       );
     }
 
@@ -339,7 +364,7 @@ export class ReviewsRepository extends BaseRepository {
     return Number(result[0]?.numDeletedRows ?? 0);
   }
 
-  async checkVerifiedPurchase(userId: number, productId: number): Promise<boolean> {
+  async hasCompletedPurchase(userId: number, productId: number): Promise<boolean> {
     const result = await this.db
       .selectFrom('orders as o')
       .innerJoin('order_items as oi', 'oi.order_id', 'o.id')
@@ -347,7 +372,7 @@ export class ReviewsRepository extends BaseRepository {
       .where('o.tenant_id', '=', this.tenantId)
       .where('o.user_id', '=', userId)
       .where('oi.product_id', '=', productId)
-      .where('o.status_id', '>=', 4) // Delivered or completed
+      .where('o.status_id', '=', REVENUE_ELIGIBLE_STATUS_ID)
       .limit(1)
       .executeTakeFirst();
     return !!result;

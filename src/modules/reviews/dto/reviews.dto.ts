@@ -75,11 +75,11 @@ export class ReviewQueryDto {
 export class AdminReviewQueryDto extends ReviewQueryDto {
   @ApiPropertyOptional({
     description: 'Filter by status',
-    enum: ['pending', 'approved', 'rejected', 'hidden'],
+    enum: ['pending', 'approved', 'rejected'],
   })
   @IsOptional()
-  @IsIn(['pending', 'approved', 'rejected', 'hidden'])
-  status?: 'pending' | 'approved' | 'rejected' | 'hidden';
+  @IsIn(['pending', 'approved', 'rejected'])
+  status?: 'pending' | 'approved' | 'rejected';
 
   @ApiPropertyOptional({ description: 'Filter by product ID' })
   @IsOptional()
@@ -97,10 +97,10 @@ export class AdminReviewQueryDto extends ReviewQueryDto {
 export class UpdateReviewStatusDto {
   @ApiProperty({
     description: 'New status',
-    enum: ['pending', 'approved', 'rejected', 'hidden'],
+    enum: ['pending', 'approved', 'rejected'],
   })
-  @IsIn(['pending', 'approved', 'rejected', 'hidden'])
-  status: 'pending' | 'approved' | 'rejected' | 'hidden';
+  @IsIn(['pending', 'approved', 'rejected'])
+  status: 'pending' | 'approved' | 'rejected';
 }
 
 export class BulkReviewActionDto {
@@ -114,8 +114,8 @@ export class BulkReviewActionDto {
 export class BulkUpdateStatusDto extends BulkReviewActionDto {
   @ApiProperty({
     description: 'New status',
-    enum: ['pending', 'approved', 'rejected', 'hidden'],
+    enum: ['pending', 'approved', 'rejected'],
   })
-  @IsIn(['pending', 'approved', 'rejected', 'hidden'])
-  status: 'pending' | 'approved' | 'rejected' | 'hidden';
+  @IsIn(['pending', 'approved', 'rejected'])
+  status: 'pending' | 'approved' | 'rejected';
 }

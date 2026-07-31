@@ -5,7 +5,7 @@ import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { BaseRepository } from '@DataAccess/base.repository';
 import { REVENUE_ELIGIBLE_STATUS_ID } from '@Common/utils/order-revenue.util';
 
-export type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'hidden';
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
 
 export interface ReviewRow {
   id: number;

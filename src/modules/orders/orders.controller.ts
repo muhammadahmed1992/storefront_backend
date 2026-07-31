@@ -7,8 +7,11 @@ import {
   Param,
   Query,
   ParseIntPipe,
+  UseGuards,
+  Request,
 } from '@nestjs/common';
-import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '@Common/guards/jwt-auth.guard';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto, UpdateOrderStatusDto, PreviewCheckoutDto } from './dto/create-order.dto';
 import { OrderListQueryDto } from './dto/order-list-query.dto';
@@ -29,9 +32,11 @@ export class OrdersController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'Create a cash-on-delivery order' })
-  async create(@Body() dto: CreateOrderDto) {
-    return this.ordersService.create(dto);
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Create a cash-on-delivery order (authenticated customers only)' })
+  async create(@Request() req: { user: { id: number } }, @Body() dto: CreateOrderDto) {
+    return this.ordersService.create(dto, req.user.id);
   }
 
   @Get()

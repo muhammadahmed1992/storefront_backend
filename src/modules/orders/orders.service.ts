@@ -4,6 +4,7 @@ import {
   BadRequestException,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { Kysely, Transaction, sql } from 'kysely';
@@ -97,7 +98,7 @@ export class OrdersService extends BaseRepository {
     return this.computeCheckoutPricing(lineItems, dto.promoCode);
   }
 
-  async create(dto: CreateOrderDto) {
+  async create(dto: CreateOrderDto, userId: number) {
     if (dto.paymentMethod !== 'cod') {
       throw new BadRequestException('Only cash on delivery is supported.');
     }
@@ -129,21 +130,25 @@ export class OrdersService extends BaseRepository {
           }
 
           const {
-            subtotal,
             total: totalAmount,
             appliedPromoCode,
-            appliedCampaignTitle,
-            campaignDiscount,
-            promoDiscount,
           } = pricing;
-          const orderDiscount =
-            pricing.discountSource === 'promo' ? promoDiscount : campaignDiscount;
 
           for (const item of lineItems) {
             await this.deductVariantStock(trx, item.variantId, item.quantity, item.productName);
           }
 
-          const user = await this.resolveOrCreateCustomer(trx, dto);
+          const user = await this.resolveAuthenticatedCustomer(trx, userId);
+          const deliveryPhone = dto.phone.trim();
+
+          if (deliveryPhone && deliveryPhone !== (user.phone || '').trim()) {
+            await trx
+              .updateTable('users')
+              .set({ phone: deliveryPhone, updated_at: new Date() })
+              .where('id', '=', user.id)
+              .where('tenant_id', '=', this.tenantId)
+              .execute();
+          }
 
           const address = await trx
             .insertInto('addresses')
@@ -162,14 +167,9 @@ export class OrdersService extends BaseRepository {
 
           const notesParts = [
             dto.notes?.trim(),
-            dto.deliveryType ? `Delivery: ${dto.deliveryType}` : null,
-            'Payment: Cash on delivery',
-            `Subtotal: ${subtotal.toFixed(2)}`,
-            appliedCampaignTitle
-              ? `Campaign: ${appliedCampaignTitle} (-${orderDiscount.toFixed(2)})`
+            dto.deliveryType && dto.deliveryType !== 'standard'
+              ? `Delivery: ${dto.deliveryType.trim()}`
               : null,
-            appliedPromoCode ? `Promo: ${appliedPromoCode} (-${orderDiscount.toFixed(2)})` : null,
-            `Total: ${totalAmount.toFixed(2)}`,
           ].filter(Boolean);
 
           const tenantCurrencyCode = normalizeCurrencyCode(
@@ -186,6 +186,8 @@ export class OrdersService extends BaseRepository {
               status_id: ORDER_STATUS_IDS.PENDING,
               delivery_address_id: address.id,
               billing_address_id: address.id,
+              delivery_phone: deliveryPhone || null,
+              applied_promo_code: appliedPromoCode || null,
               currency_id: resolveCurrencyId(tenantCurrencyCode),
               currency_code: tenantCurrencyCode,
               notes: notesParts.join('\n') || null,
@@ -249,12 +251,14 @@ export class OrdersService extends BaseRepository {
       .selectFrom('orders as o')
       .innerJoin('users as u', 'u.id', 'o.user_id')
       .leftJoin('order_status as os', 'os.id', 'o.status_id')
+      .leftJoin('addresses as da', 'da.id', 'o.delivery_address_id')
       .select([
         'o.id',
         'o.order_number',
         'o.total_amount',
         'o.status_id',
         'o.notes',
+        'o.delivery_phone',
         'o.currency_code',
         'o.created_at',
         'o.updated_at',
@@ -262,6 +266,11 @@ export class OrdersService extends BaseRepository {
         'u.phone',
         'u.email',
         'os.status as status_label',
+        'da.street as address_street',
+        'da.city as address_city',
+        'da.state as address_state',
+        'da.country as address_country',
+        'da.postal_code as address_postal_code',
       ])
       .where('o.id', '=', id)
       .where('o.tenant_id', '=', this.tenantId)
@@ -297,7 +306,7 @@ export class OrdersService extends BaseRepository {
         this.db.transaction().execute(async (trx) => {
           const order = await trx
             .selectFrom('orders')
-            .select(['id', 'status_id', 'notes'])
+            .select(['id', 'status_id', 'notes', 'applied_promo_code'])
             .where('id', '=', id)
             .where('tenant_id', '=', this.tenantId)
             .forUpdate()
@@ -339,7 +348,8 @@ export class OrdersService extends BaseRepository {
             nextStatus.status,
           );
           if (promoDelta !== 0) {
-            const promoCode = extractPromoCodeFromOrderNotes(order.notes);
+            const promoCode =
+              order.applied_promo_code ?? extractPromoCodeFromOrderNotes(order.notes);
             if (promoCode) {
               await this.adjustPromoUsedCount(trx, promoCode, promoDelta);
             }
@@ -403,6 +413,13 @@ export class OrdersService extends BaseRepository {
 
   private mapOrderRow(row: any) {
     const currencyCode = normalizeCurrencyCode(row.currency_code);
+    const street = row.address_street ?? row.street ?? null;
+    const city = row.address_city ?? row.city ?? null;
+    const state = row.address_state ?? row.state ?? null;
+    const country = row.address_country ?? row.country ?? null;
+    const postalCode = row.address_postal_code ?? row.postal_code ?? null;
+    const shippingAddress = [street, city, state, postalCode, country].filter(Boolean).join(', ') || null;
+
     return {
       id: row.id,
       orderNumber: row.order_number,
@@ -417,8 +434,19 @@ export class OrdersService extends BaseRepository {
       customerName: row.first_name,
       customer_name: row.first_name,
       phone: row.phone,
+      deliveryPhone: row.delivery_phone,
+      delivery_phone: row.delivery_phone,
       email: row.email,
       notes: row.notes,
+      address: street,
+      street,
+      city,
+      state,
+      country,
+      postalCode,
+      postal_code: postalCode,
+      shippingAddress,
+      shipping_address: shippingAddress,
       createdAt: row.created_at,
       created_at: row.created_at,
       updatedAt: row.updated_at,
@@ -708,67 +736,25 @@ export class OrdersService extends BaseRepository {
     }
   }
 
-  private async resolveOrCreateCustomer(trx: Transaction<DB>, dto: CreateOrderDto) {
+  private async resolveAuthenticatedCustomer(trx: Transaction<DB>, userId: number) {
     const customerRoleId = this.rolesLookup.requireIdByName(ROLE_CUSTOMER);
-    const email = dto.email?.toLowerCase().trim() || null;
-    const phone = dto.phone.trim();
-    const customerName = dto.customerName.trim();
 
-    let existing: { id: number } | null = null;
+    const user = await trx
+      .selectFrom('users')
+      .select(['id', 'email', 'first_name', 'last_name', 'phone', 'role_id'])
+      .where('id', '=', userId)
+      .where('tenant_id', '=', this.tenantId)
+      .where('is_active', '=', true)
+      .executeTakeFirst();
 
-    if (email) {
-      existing = (await trx
-        .selectFrom('users')
-        .select(['id'])
-        .where('tenant_id', '=', this.tenantId)
-        .where('email', '=', email)
-        .where('role_id', '=', customerRoleId)
-        .executeTakeFirst()) ?? null;
+    if (!user) {
+      throw new NotFoundException('User account not found');
     }
 
-    if (!existing && phone) {
-      existing = (await trx
-        .selectFrom('users')
-        .select(['id'])
-        .where('tenant_id', '=', this.tenantId)
-        .where('phone', '=', phone)
-        .where('role_id', '=', customerRoleId)
-        .executeTakeFirst()) ?? null;
+    if (user.role_id !== customerRoleId) {
+      throw new ForbiddenException('Only registered customers can place orders');
     }
 
-    if (existing) {
-      await trx
-        .updateTable('users')
-        .set({
-          first_name: customerName,
-          phone,
-          ...(email ? { email } : {}),
-          updated_at: new Date(),
-        })
-        .where('id', '=', existing.id)
-        .where('tenant_id', '=', this.tenantId)
-        .execute();
-
-      return { id: existing.id };
-    }
-
-    const guestEmail =
-      email
-      || `guest+${this.tenantId}+${phone.replace(/\D/g, '') || Date.now()}@checkout.local`;
-
-    return trx
-      .insertInto('users')
-      .values({
-        tenant_id: this.tenantId,
-        email: guestEmail,
-        first_name: customerName,
-        last_name: null,
-        phone,
-        password_hash: null,
-        role_id: customerRoleId,
-        is_active: true,
-      })
-      .returning(['id'])
-      .executeTakeFirstOrThrow();
+    return user;
   }
 }

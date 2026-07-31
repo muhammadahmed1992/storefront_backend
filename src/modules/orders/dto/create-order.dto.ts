@@ -3,7 +3,6 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
-  IsEmail,
   IsIn,
   IsInt,
   IsNumber,
@@ -36,20 +35,10 @@ export class CreateOrderItemDto {
 }
 
 export class CreateOrderDto {
-  @ApiProperty()
-  @IsString()
-  @MinLength(2)
-  customerName!: string;
-
-  @ApiProperty()
+  @ApiProperty({ description: 'Delivery contact phone for this order' })
   @IsString()
   @MinLength(5)
   phone!: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsEmail()
-  email?: string;
 
   @ApiProperty()
   @IsString()

@@ -67,6 +67,7 @@ export interface CampaignCheckoutDiscount {
   discountAmount: number;
   campaignId: number | null;
   campaignTitle: string | null;
+  campaignCode: string | null;
 }
 
 @Injectable()
@@ -717,6 +718,7 @@ export class CampaignsService extends BaseRepository {
         discountAmount: 0,
         campaignId: null,
         campaignTitle: null,
+        campaignCode: null,
       };
     }
 
@@ -739,6 +741,7 @@ export class CampaignsService extends BaseRepository {
       discountAmount: 0,
       campaignId: null,
       campaignTitle: null,
+      campaignCode: null,
     };
 
     for (const row of activeRows) {
@@ -763,6 +766,7 @@ export class CampaignsService extends BaseRepository {
           discountAmount,
           campaignId: row.id,
           campaignTitle: row.title,
+          campaignCode: row.code ?? null,
         };
       }
     }

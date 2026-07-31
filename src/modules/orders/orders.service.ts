@@ -63,6 +63,7 @@ export interface CheckoutPricingResult {
   total: number;
   appliedPromoCode: string | null;
   appliedCampaignTitle: string | null;
+  appliedCampaignCode: string | null;
   discountSource: 'promo' | 'campaign' | 'none';
   lineItems: Array<{
     productId: number;
@@ -132,7 +133,14 @@ export class OrdersService extends BaseRepository {
           const {
             total: totalAmount,
             appliedPromoCode,
+            appliedCampaignTitle,
+            appliedCampaignCode,
+            discountSource,
+            campaignDiscount,
+            promoDiscount,
           } = pricing;
+          const discountAmount =
+            discountSource === 'promo' ? promoDiscount : campaignDiscount;
 
           for (const item of lineItems) {
             await this.deductVariantStock(trx, item.variantId, item.quantity, item.productName);
@@ -188,6 +196,10 @@ export class OrdersService extends BaseRepository {
               billing_address_id: address.id,
               delivery_phone: deliveryPhone || null,
               applied_promo_code: appliedPromoCode || null,
+              applied_campaign_title: appliedCampaignTitle || null,
+              applied_campaign_code: appliedCampaignCode || null,
+              discount_source: discountSource,
+              discount_amount: String(discountAmount || 0),
               currency_id: resolveCurrencyId(tenantCurrencyCode),
               currency_code: tenantCurrencyCode,
               notes: notesParts.join('\n') || null,
@@ -259,6 +271,11 @@ export class OrdersService extends BaseRepository {
         'o.status_id',
         'o.notes',
         'o.delivery_phone',
+        'o.applied_promo_code',
+        'o.applied_campaign_title',
+        'o.applied_campaign_code',
+        'o.discount_source',
+        'o.discount_amount',
         'o.currency_code',
         'o.created_at',
         'o.updated_at',
@@ -436,6 +453,16 @@ export class OrdersService extends BaseRepository {
       phone: row.phone,
       deliveryPhone: row.delivery_phone,
       delivery_phone: row.delivery_phone,
+      appliedPromoCode: row.applied_promo_code,
+      applied_promo_code: row.applied_promo_code,
+      appliedCampaignTitle: row.applied_campaign_title,
+      applied_campaign_title: row.applied_campaign_title,
+      appliedCampaignCode: row.applied_campaign_code,
+      applied_campaign_code: row.applied_campaign_code,
+      discountSource: row.discount_source,
+      discount_source: row.discount_source,
+      discountAmount: row.discount_amount != null ? Number(row.discount_amount) : 0,
+      discount_amount: row.discount_amount != null ? Number(row.discount_amount) : 0,
       email: row.email,
       notes: row.notes,
       address: street,
@@ -518,6 +545,7 @@ export class OrdersService extends BaseRepository {
     let total = subtotal;
     let appliedPromoCode: string | null = null;
     let appliedCampaignTitle: string | null = null;
+    let appliedCampaignCode: string | null = null;
     let promoDiscount = 0;
     let campaignDiscountAmount = 0;
     let discountSource: CheckoutPricingResult['discountSource'] = 'none';
@@ -531,6 +559,7 @@ export class OrdersService extends BaseRepository {
       total = campaignTotal;
       campaignDiscountAmount = campaignDiscount.discountAmount;
       appliedCampaignTitle = campaignDiscount.campaignTitle;
+      appliedCampaignCode = campaignDiscount.campaignCode;
       discountSource = 'campaign';
     } else if (promoResult) {
       total = promoTotal;
@@ -547,6 +576,7 @@ export class OrdersService extends BaseRepository {
       total,
       appliedPromoCode,
       appliedCampaignTitle,
+      appliedCampaignCode,
       discountSource,
       lineItems: lineItems.map((item) => ({
         productId: item.productId,

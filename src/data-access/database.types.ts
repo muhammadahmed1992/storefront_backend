@@ -256,6 +256,8 @@ export interface OrderItems {
 
 export interface Orders {
   admin_notes: string | null;
+  applied_campaign_code: string | null;
+  applied_campaign_title: string | null;
   applied_promo_code: string | null;
   billing_address_id: number | null;
   confirmed_at: Timestamp | null;
@@ -265,6 +267,8 @@ export interface Orders {
   delivered_at: Timestamp | null;
   delivery_address_id: number;
   delivery_phone: string | null;
+  discount_amount: Generated<Numeric | null>;
+  discount_source: string | null;
   id: Generated<number>;
   notes: string | null;
   order_number: string;

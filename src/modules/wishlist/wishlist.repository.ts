@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { DB } from '@DataAccess/database.types';
+import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { BaseRepository } from '@DataAccess/base.repository';
 
 export interface WishlistItemWithProduct {
@@ -13,23 +14,35 @@ export interface WishlistItemWithProduct {
   product_image: string | null;
   brand_name: string | null;
   category_name: string | null;
+  category_slug: string | null;
   variant_sku: string | null;
   selling_price: string | null;
-  trade_price: string | null;
+  compare_price: string | null;
+  discount_percent: number | null;
   stock_quantity: number | null;
+  average_rating: number | null;
   is_active: boolean | null;
 }
 
 @Injectable()
 export class WishlistRepository extends BaseRepository {
-  constructor(db: Kysely<DB>) {
+  constructor(@Inject(DATABASE_CONNECTION) db: Kysely<DB>) {
     super(db);
   }
 
-  async findByUser(userId: number, page = 1, limit = 20): Promise<{ items: WishlistItemWithProduct[]; total: number }> {
-    const offset = (page - 1) * limit;
+  async isProductWishlistable(productId: number): Promise<boolean> {
+    const product = await this.db
+      .selectFrom('products')
+      .select(['id', 'is_active', 'deleted_at'])
+      .where('tenant_id', '=', this.tenantId)
+      .where('id', '=', productId)
+      .executeTakeFirst();
 
-    const baseQuery = this.db
+    return !!product && product.deleted_at == null && product.is_active === true;
+  }
+
+  private buildListQuery(userId: number, activeOnly: boolean) {
+    let query = this.db
       .selectFrom('wishlists as w')
       .innerJoin('products as p', 'p.id', 'w.product_id')
       .leftJoin('product_variants as pv', 'pv.id', 'w.variant_id')
@@ -38,11 +51,66 @@ export class WishlistRepository extends BaseRepository {
       .leftJoin('product_images as pi', (join) =>
         join
           .onRef('pi.product_id', '=', 'p.id')
-          .on('pi.is_primary', '=', true)
+          .on('pi.is_primary', '=', true),
       )
       .where('w.tenant_id', '=', this.tenantId)
       .where('w.user_id', '=', userId)
       .where('p.deleted_at', 'is', null);
+
+    if (activeOnly) {
+      query = query.where('p.is_active', '=', true);
+    }
+
+    return query;
+  }
+
+  async findByUser(
+    userId: number,
+    page = 1,
+    limit = 20,
+  ): Promise<{ items: WishlistItemWithProduct[]; total: number }> {
+    const offset = (page - 1) * limit;
+    const baseQuery = this.buildListQuery(userId, true);
+
+    const defaultVariantPrice = sql<string | null>`(
+      SELECT dv.selling_price::text
+      FROM product_variants dv
+      WHERE dv.product_id = p.id AND dv.is_active = true
+      ORDER BY dv.selling_price ASC
+      LIMIT 1
+    )`;
+
+    const defaultVariantCompare = sql<string | null>`(
+      SELECT dv.trade_price::text
+      FROM product_variants dv
+      WHERE dv.product_id = p.id AND dv.is_active = true
+      ORDER BY dv.selling_price ASC
+      LIMIT 1
+    )`;
+
+    const defaultVariantStock = sql<number | null>`(
+      SELECT dv.stock_quantity
+      FROM product_variants dv
+      WHERE dv.product_id = p.id AND dv.is_active = true
+      ORDER BY dv.selling_price ASC
+      LIMIT 1
+    )`;
+
+    const defaultVariantDiscount = sql<number | null>`(
+      SELECT dv.discount_percent
+      FROM product_variants dv
+      WHERE dv.product_id = p.id AND dv.is_active = true
+      ORDER BY dv.selling_price ASC
+      LIMIT 1
+    )`;
+
+    const averageRating = sql<number | null>`(
+      SELECT COALESCE(AVG(r.rating)::numeric(3,2), 0)
+      FROM product_reviews r
+      WHERE r.product_id = p.id
+        AND r.tenant_id = w.tenant_id
+        AND r.status = 'approved'
+    )`;
 
     const [items, countResult] = await Promise.all([
       baseQuery
@@ -56,10 +124,21 @@ export class WishlistRepository extends BaseRepository {
           'pi.image_url as product_image',
           'b.name as brand_name',
           'c.name as category_name',
+          'c.slug as category_slug',
           'pv.sku as variant_sku',
-          'pv.selling_price',
-          'pv.trade_price',
-          'pv.stock_quantity',
+          sql<string>`COALESCE(pv.selling_price::text, ${defaultVariantPrice})`.as(
+            'selling_price',
+          ),
+          sql<string>`COALESCE(pv.trade_price::text, ${defaultVariantCompare})`.as(
+            'compare_price',
+          ),
+          sql<number>`COALESCE(pv.discount_percent, ${defaultVariantDiscount})`.as(
+            'discount_percent',
+          ),
+          sql<number>`COALESCE(pv.stock_quantity, ${defaultVariantStock})`.as(
+            'stock_quantity',
+          ),
+          averageRating.as('average_rating'),
           'p.is_active',
         ])
         .orderBy('w.created_at', 'desc')
@@ -78,32 +157,36 @@ export class WishlistRepository extends BaseRepository {
   }
 
   async findProductIds(userId: number): Promise<number[]> {
-    const rows = await this.db
-      .selectFrom('wishlists')
-      .select('product_id')
-      .where('tenant_id', '=', this.tenantId)
-      .where('user_id', '=', userId)
+    const rows = await this.buildListQuery(userId, true)
+      .select('w.product_id')
       .execute();
     return rows.map((r) => r.product_id);
   }
 
-  async isInWishlist(userId: number, productId: number, variantId?: number | null): Promise<boolean> {
-    let query = this.db
+  async isInWishlist(userId: number, productId: number): Promise<boolean> {
+    const result = await this.db
       .selectFrom('wishlists')
       .select('id')
       .where('tenant_id', '=', this.tenantId)
       .where('user_id', '=', userId)
-      .where('product_id', '=', productId);
-
-    if (variantId) {
-      query = query.where('variant_id', '=', variantId);
-    }
-
-    const result = await query.executeTakeFirst();
+      .where('product_id', '=', productId)
+      .executeTakeFirst();
     return !!result;
   }
 
-  async add(userId: number, productId: number, variantId?: number | null): Promise<{ id: number }> {
+  async add(userId: number, productId: number, variantId?: number | null): Promise<{ id: number; created: boolean }> {
+    const existing = await this.db
+      .selectFrom('wishlists')
+      .select('id')
+      .where('tenant_id', '=', this.tenantId)
+      .where('user_id', '=', userId)
+      .where('product_id', '=', productId)
+      .executeTakeFirst();
+
+    if (existing) {
+      return { id: existing.id, created: false };
+    }
+
     const result = await this.db
       .insertInto('wishlists')
       .values({
@@ -112,82 +195,37 @@ export class WishlistRepository extends BaseRepository {
         product_id: productId,
         variant_id: variantId ?? null,
       })
-      .onConflict((oc) =>
-        oc.columns(['tenant_id', 'user_id', 'product_id', 'variant_id']).doNothing()
-      )
       .returning('id')
-      .executeTakeFirst();
+      .executeTakeFirstOrThrow();
 
-    if (!result) {
-      // Already exists, fetch the existing ID
-      const existing = await this.db
-        .selectFrom('wishlists')
-        .select('id')
-        .where('tenant_id', '=', this.tenantId)
-        .where('user_id', '=', userId)
-        .where('product_id', '=', productId)
-        .where('variant_id', variantId ? '=' : 'is', variantId ?? null)
-        .executeTakeFirst();
-      return { id: existing?.id ?? 0 };
-    }
-
-    return { id: result.id };
+    return { id: result.id, created: true };
   }
 
-  async remove(userId: number, productId: number, variantId?: number | null): Promise<boolean> {
-    let query = this.db
-      .deleteFrom('wishlists')
-      .where('tenant_id', '=', this.tenantId)
-      .where('user_id', '=', userId)
-      .where('product_id', '=', productId);
-
-    if (variantId) {
-      query = query.where('variant_id', '=', variantId);
-    } else {
-      query = query.where('variant_id', 'is', null);
-    }
-
-    const result = await query.execute();
-    return (result[0]?.numDeletedRows ?? 0) > 0;
-  }
-
-  async removeById(userId: number, wishlistId: number): Promise<boolean> {
+  async remove(userId: number, productId: number): Promise<boolean> {
     const result = await this.db
       .deleteFrom('wishlists')
       .where('tenant_id', '=', this.tenantId)
       .where('user_id', '=', userId)
-      .where('id', '=', wishlistId)
+      .where('product_id', '=', productId)
       .execute();
     return (result[0]?.numDeletedRows ?? 0) > 0;
   }
 
   async toggle(userId: number, productId: number, variantId?: number | null): Promise<{ inWishlist: boolean }> {
-    const exists = await this.isInWishlist(userId, productId, variantId);
+    const exists = await this.isInWishlist(userId, productId);
     if (exists) {
-      await this.remove(userId, productId, variantId);
+      await this.remove(userId, productId);
       return { inWishlist: false };
-    } else {
-      await this.add(userId, productId, variantId);
-      return { inWishlist: true };
     }
+
+    await this.add(userId, productId, variantId);
+    return { inWishlist: true };
   }
 
   async count(userId: number): Promise<number> {
-    const result = await this.db
-      .selectFrom('wishlists')
+    const result = await this.buildListQuery(userId, true)
       .select(sql<number>`count(*)::int`.as('count'))
-      .where('tenant_id', '=', this.tenantId)
-      .where('user_id', '=', userId)
       .executeTakeFirst();
     return result?.count ?? 0;
-  }
-
-  async clear(userId: number): Promise<number> {
-    const result = await this.db
-      .deleteFrom('wishlists')
-      .where('tenant_id', '=', this.tenantId)
-      .where('user_id', '=', userId)
-      .execute();
-    return Number(result[0]?.numDeletedRows ?? 0);
   }
 }

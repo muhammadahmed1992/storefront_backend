@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { WishlistRepository, WishlistItemWithProduct } from './wishlist.repository';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
 import { buildPaginationMeta } from '@Common/query/pagination.util';
@@ -14,17 +19,23 @@ export interface WishlistResponse {
     image: string | null;
     brandName: string | null;
     categoryName: string | null;
+    categorySlug: string | null;
   };
-  variant: {
-    sku: string | null;
-    sellingPrice: number | null;
-    tradePrice: number | null;
-    stockQuantity: number | null;
-  } | null;
-  isActive: boolean;
+  pricing: {
+    price: number | null;
+    comparePrice: number | null;
+    discountPercent: number | null;
+  };
+  stockQuantity: number | null;
+  averageRating: number;
+  isPurchasable: boolean;
 }
 
 function mapWishlistItem(item: WishlistItemWithProduct): WishlistResponse {
+  const price = item.selling_price ? parseFloat(item.selling_price) : null;
+  const comparePrice = item.compare_price ? parseFloat(item.compare_price) : null;
+  const stock = item.stock_quantity ?? 0;
+
   return {
     id: item.id,
     productId: item.product_id,
@@ -36,16 +47,16 @@ function mapWishlistItem(item: WishlistItemWithProduct): WishlistResponse {
       image: item.product_image,
       brandName: item.brand_name,
       categoryName: item.category_name,
+      categorySlug: item.category_slug,
     },
-    variant: item.variant_id
-      ? {
-          sku: item.variant_sku,
-          sellingPrice: item.selling_price ? parseFloat(item.selling_price) : null,
-          tradePrice: item.trade_price ? parseFloat(item.trade_price) : null,
-          stockQuantity: item.stock_quantity,
-        }
-      : null,
-    isActive: item.is_active ?? true,
+    pricing: {
+      price,
+      comparePrice,
+      discountPercent: item.discount_percent,
+    },
+    stockQuantity: item.stock_quantity,
+    averageRating: Number(item.average_rating ?? 0),
+    isPurchasable: (item.is_active ?? false) && stock > 0,
   };
 }
 
@@ -53,13 +64,20 @@ function mapWishlistItem(item: WishlistItemWithProduct): WishlistResponse {
 export class WishlistService {
   constructor(private readonly repository: WishlistRepository) {}
 
+  private async ensureProductWishlistable(productId: number): Promise<void> {
+    const wishlistable = await this.repository.isProductWishlistable(productId);
+    if (!wishlistable) {
+      throw new BadRequestException('This product cannot be added to your wishlist.');
+    }
+  }
+
   async getWishlist(userId: number, page = 1, limit = 20) {
     const { items, total } = await this.repository.findByUser(userId, page, limit);
     const mappedItems = items.map(mapWishlistItem);
 
     return buildPaginatedResponse(
       mappedItems,
-      buildPaginationMeta(page, limit, total)
+      buildPaginationMeta(page, limit, total),
     );
   }
 
@@ -67,8 +85,8 @@ export class WishlistService {
     return this.repository.findProductIds(userId);
   }
 
-  async isInWishlist(userId: number, productId: number, variantId?: number): Promise<boolean> {
-    return this.repository.isInWishlist(userId, productId, variantId);
+  async isInWishlist(userId: number, productId: number): Promise<boolean> {
+    return this.repository.isInWishlist(userId, productId);
   }
 
   async addToWishlist(
@@ -76,7 +94,13 @@ export class WishlistService {
     productId: number,
     variantId?: number,
   ): Promise<{ id: number; message: string }> {
+    await this.ensureProductWishlistable(productId);
+
     const result = await this.repository.add(userId, productId, variantId);
+    if (!result.created) {
+      throw new ConflictException('Product is already in your wishlist.');
+    }
+
     return {
       id: result.id,
       message: 'Added to wishlist',
@@ -86,20 +110,12 @@ export class WishlistService {
   async removeFromWishlist(
     userId: number,
     productId: number,
-    variantId?: number,
   ): Promise<{ success: boolean; message: string }> {
-    const removed = await this.repository.remove(userId, productId, variantId);
-    return {
-      success: removed,
-      message: removed ? 'Removed from wishlist' : 'Item not found in wishlist',
-    };
-  }
-
-  async removeById(userId: number, wishlistId: number): Promise<{ success: boolean; message: string }> {
-    const removed = await this.repository.removeById(userId, wishlistId);
+    const removed = await this.repository.remove(userId, productId);
     if (!removed) {
-      throw new NotFoundException('Wishlist item not found');
+      throw new NotFoundException('Item not found in wishlist');
     }
+
     return {
       success: true,
       message: 'Removed from wishlist',
@@ -111,23 +127,19 @@ export class WishlistService {
     productId: number,
     variantId?: number,
   ): Promise<{ inWishlist: boolean; message: string }> {
-    const result = await this.repository.toggle(userId, productId, variantId);
-    return {
-      inWishlist: result.inWishlist,
-      message: result.inWishlist ? 'Added to wishlist' : 'Removed from wishlist',
-    };
+    const exists = await this.repository.isInWishlist(userId, productId);
+    if (exists) {
+      await this.repository.remove(userId, productId);
+      return { inWishlist: false, message: 'Removed from wishlist' };
+    }
+
+    await this.ensureProductWishlistable(productId);
+    await this.repository.add(userId, productId, variantId);
+    return { inWishlist: true, message: 'Added to wishlist' };
   }
 
   async getCount(userId: number): Promise<{ count: number }> {
     const count = await this.repository.count(userId);
     return { count };
-  }
-
-  async clearWishlist(userId: number): Promise<{ removed: number; message: string }> {
-    const removed = await this.repository.clear(userId);
-    return {
-      removed,
-      message: `Cleared ${removed} items from wishlist`,
-    };
   }
 }

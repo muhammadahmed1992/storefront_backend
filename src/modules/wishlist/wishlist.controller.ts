@@ -22,10 +22,8 @@ import {
 import { WishlistService } from './wishlist.service';
 import {
   AddToWishlistDto,
-  RemoveFromWishlistDto,
   ToggleWishlistDto,
   WishlistQueryDto,
-  CheckWishlistDto,
 } from './dto/wishlist.dto';
 import { JwtAuthGuard } from '@Common/guards/jwt-auth.guard';
 import { GetTenant } from '@Decorators/context.decorator';
@@ -40,7 +38,7 @@ export class WishlistController {
   constructor(private readonly wishlistService: WishlistService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Get user wishlist' })
+  @ApiOperation({ summary: 'Get user wishlist (paginated, active products only)' })
   async getWishlist(
     @Request() req: any,
     @Query() query: WishlistQueryDto,
@@ -49,37 +47,34 @@ export class WishlistController {
     return this.wishlistService.getWishlist(req.user.id, query.page, query.limit);
   }
 
-  @Get('product-ids')
-  @ApiOperation({ summary: 'Get list of product IDs in wishlist' })
-  async getProductIds(@Request() req: any, @GetTenant() _tenant: TenantContext) {
-    return this.wishlistService.getWishlistProductIds(req.user.id);
-  }
-
   @Get('count')
-  @ApiOperation({ summary: 'Get wishlist item count' })
+  @ApiOperation({ summary: 'Get wishlist item count (active products only)' })
   async getCount(@Request() req: any, @GetTenant() _tenant: TenantContext) {
     return this.wishlistService.getCount(req.user.id);
   }
 
-  @Post('check')
+  @Get('check/:productId')
   @ApiOperation({ summary: 'Check if product is in wishlist' })
-  @HttpCode(HttpStatus.OK)
   async checkWishlist(
     @Request() req: any,
-    @Body() dto: CheckWishlistDto,
+    @Param('productId', ParseIntPipe) productId: number,
     @GetTenant() _tenant: TenantContext,
   ) {
-    const inWishlist = await this.wishlistService.isInWishlist(
-      req.user.id,
-      dto.productId,
-      dto.variantId,
-    );
+    const inWishlist = await this.wishlistService.isInWishlist(req.user.id, productId);
     return { inWishlist };
+  }
+
+  @Get('product-ids')
+  @ApiOperation({ summary: 'Get product IDs in wishlist (active products only)' })
+  async getProductIds(@Request() req: any, @GetTenant() _tenant: TenantContext) {
+    const productIds = await this.wishlistService.getWishlistProductIds(req.user.id);
+    return { productIds };
   }
 
   @Post()
   @ApiOperation({ summary: 'Add product to wishlist' })
   @ApiResponse({ status: 201, description: 'Added to wishlist' })
+  @ApiResponse({ status: 409, description: 'Already in wishlist' })
   async addToWishlist(
     @Request() req: any,
     @Body() dto: AddToWishlistDto,
@@ -99,32 +94,14 @@ export class WishlistController {
     return this.wishlistService.toggleWishlist(req.user.id, dto.productId, dto.variantId);
   }
 
-  @Delete(':id')
-  @ApiOperation({ summary: 'Remove item from wishlist by ID' })
-  @HttpCode(HttpStatus.OK)
-  async removeById(
-    @Request() req: any,
-    @Param('id', ParseIntPipe) id: number,
-    @GetTenant() _tenant: TenantContext,
-  ) {
-    return this.wishlistService.removeById(req.user.id, id);
-  }
-
-  @Delete()
+  @Delete(':productId')
   @ApiOperation({ summary: 'Remove product from wishlist' })
   @HttpCode(HttpStatus.OK)
   async removeFromWishlist(
     @Request() req: any,
-    @Body() dto: RemoveFromWishlistDto,
+    @Param('productId', ParseIntPipe) productId: number,
     @GetTenant() _tenant: TenantContext,
   ) {
-    return this.wishlistService.removeFromWishlist(req.user.id, dto.productId, dto.variantId);
-  }
-
-  @Delete('clear/all')
-  @ApiOperation({ summary: 'Clear entire wishlist' })
-  @HttpCode(HttpStatus.OK)
-  async clearWishlist(@Request() req: any, @GetTenant() _tenant: TenantContext) {
-    return this.wishlistService.clearWishlist(req.user.id);
+    return this.wishlistService.removeFromWishlist(req.user.id, productId);
   }
 }

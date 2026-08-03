@@ -1,6 +1,7 @@
-import { IsInt, IsOptional, Min } from 'class-validator';
+import { IsInt, IsOptional, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '@Common/query/list-query.dto';
 
 export class AddToWishlistDto {
   @ApiProperty({ description: 'Product ID to add to wishlist' })
@@ -8,20 +9,7 @@ export class AddToWishlistDto {
   @Type(() => Number)
   productId: number;
 
-  @ApiPropertyOptional({ description: 'Optional variant ID' })
-  @IsOptional()
-  @IsInt()
-  @Type(() => Number)
-  variantId?: number;
-}
-
-export class RemoveFromWishlistDto {
-  @ApiProperty({ description: 'Product ID to remove from wishlist' })
-  @IsInt()
-  @Type(() => Number)
-  productId: number;
-
-  @ApiPropertyOptional({ description: 'Optional variant ID' })
+  @ApiPropertyOptional({ description: 'Optional variant ID snapshot' })
   @IsOptional()
   @IsInt()
   @Type(() => Number)
@@ -34,7 +22,7 @@ export class ToggleWishlistDto {
   @Type(() => Number)
   productId: number;
 
-  @ApiPropertyOptional({ description: 'Optional variant ID' })
+  @ApiPropertyOptional({ description: 'Optional variant ID snapshot' })
   @IsOptional()
   @IsInt()
   @Type(() => Number)
@@ -49,23 +37,11 @@ export class WishlistQueryDto {
   @Type(() => Number)
   page?: number = 1;
 
-  @ApiPropertyOptional({ description: 'Items per page', default: 20 })
+  @ApiPropertyOptional({ description: 'Items per page', default: DEFAULT_PAGE_SIZE })
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(MAX_PAGE_SIZE)
   @Type(() => Number)
-  limit?: number = 20;
-}
-
-export class CheckWishlistDto {
-  @ApiProperty({ description: 'Product ID to check' })
-  @IsInt()
-  @Type(() => Number)
-  productId: number;
-
-  @ApiPropertyOptional({ description: 'Optional variant ID' })
-  @IsOptional()
-  @IsInt()
-  @Type(() => Number)
-  variantId?: number;
+  limit?: number = DEFAULT_PAGE_SIZE;
 }

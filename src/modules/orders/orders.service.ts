@@ -40,6 +40,9 @@ import {
   resolveCurrencyId,
 } from '@Common/constants/currency.constants';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { NOTIFICATION_EVENTS } from '@Modules/notifications/events/event-names';
+import { OrderCreatedEvent, OrderStatusChangedEvent } from '@Modules/notifications/events/order.events';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
 
@@ -86,6 +89,7 @@ export class OrdersService extends BaseRepository {
     private readonly promotionsService: PromotionsService,
     private readonly campaignsService: CampaignsService,
     private readonly repository: OrdersRepository,
+    private readonly eventEmitter: EventEmitter2,
   ) {
     super(db);
   }
@@ -233,7 +237,9 @@ export class OrdersService extends BaseRepository {
     });
 
     this.logger.log(`Order ${order.order_number} created for tenant ${this.tenantId}`);
-    return this.findById(order.id);
+    const createdOrder = await this.findById(order.id);
+    this.emitOrderCreated(createdOrder);
+    return createdOrder;
   }
 
   async findAll(query: OrderListQueryDto, _pipeParsed?: ParsedQuery) {
@@ -318,6 +324,11 @@ export class OrdersService extends BaseRepository {
   }
 
   async updateStatus(id: number, statusId: number) {
+    let statusTransition: {
+      previousStatus: string | null;
+      nextStatus: string;
+    } | null = null;
+
     await runDbOperation(
       () =>
         this.db.transaction().execute(async (trx) => {
@@ -393,6 +404,11 @@ export class OrdersService extends BaseRepository {
             .where('id', '=', id)
             .where('tenant_id', '=', this.tenantId)
             .execute();
+
+          statusTransition = {
+            previousStatus: currentStatus?.status ?? null,
+            nextStatus: String(nextStatus.status),
+          };
         }),
       { entity: 'order' },
     ).catch((error) => {
@@ -400,7 +416,11 @@ export class OrdersService extends BaseRepository {
       throw error;
     });
 
-    return this.findById(id);
+    const updatedOrder = await this.findById(id);
+    if (statusTransition) {
+      this.emitOrderStatusChanged(updatedOrder, statusTransition);
+    }
+    return updatedOrder;
   }
 
   private async adjustPromoUsedCount(
@@ -786,5 +806,64 @@ export class OrdersService extends BaseRepository {
     }
 
     return user;
+  }
+
+  private emitOrderCreated(order: Awaited<ReturnType<OrdersService['findById']>>): void {
+    try {
+      const customerName = order.customerName || 'Customer';
+      const orderSummary = (order.items ?? [])
+        .map(
+          (item) =>
+            `${item.quantity}x ${item.productName} (${order.currencyCode ?? 'PKR'} ${Number(item.unitPrice).toFixed(2)})`,
+        )
+        .join('\n');
+
+      this.eventEmitter.emit(
+        NOTIFICATION_EVENTS.ORDER_CREATED,
+        new OrderCreatedEvent(
+          this.tenantId,
+          order.id,
+          order.orderNumber,
+          order.email,
+          customerName,
+          Number(order.totalAmount),
+          order.currencyCode ?? 'PKR',
+          orderSummary,
+        ),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to emit order created notification for order ${order.id}`,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
+
+  private emitOrderStatusChanged(
+    order: Awaited<ReturnType<OrdersService['findById']>>,
+    transition: { previousStatus: string | null; nextStatus: string },
+  ): void {
+    try {
+      const customerName = order.customerName || 'Customer';
+      this.eventEmitter.emit(
+        NOTIFICATION_EVENTS.ORDER_STATUS_CHANGED,
+        new OrderStatusChangedEvent(
+          this.tenantId,
+          order.id,
+          order.orderNumber,
+          order.email,
+          customerName,
+          transition.previousStatus,
+          transition.nextStatus,
+          Number(order.totalAmount),
+          order.currencyCode ?? 'PKR',
+        ),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to emit order status notification for order ${order.id}`,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
   }
 }

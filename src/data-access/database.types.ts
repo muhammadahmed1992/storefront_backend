@@ -138,6 +138,28 @@ export interface CategoryBrands {
   tenant_id: number;
 }
 
+export interface EmailVerificationTokens {
+  attempt_count: Generated<number>;
+  code_hash: string;
+  created_at: Generated<Timestamp | null>;
+  expires_at: Timestamp;
+  id: Generated<number>;
+  last_sent_at: Timestamp | null;
+  resend_count: Generated<number>;
+  tenant_id: number;
+  user_id: number;
+}
+
+export interface PasswordResetTokens {
+  created_at: Generated<Timestamp | null>;
+  expires_at: Timestamp;
+  id: Generated<number>;
+  tenant_id: number;
+  token_hash: string;
+  used_at: Timestamp | null;
+  user_id: number;
+}
+
 export interface CmsBranding {
   created_at: Generated<Timestamp | null>;
   favicon_url: string | null;
@@ -438,6 +460,7 @@ export interface UserRoles {
 export interface Users {
   created_at: Generated<Timestamp | null>;
   email: string;
+  email_verified_at: Timestamp | null;
   first_name: string | null;
   id: Generated<number>;
   is_active: Generated<boolean | null>;
@@ -488,6 +511,7 @@ export interface DB {
   cms_homepage_sections: CmsHomepageSections;
   cms_media: CmsMedia;
   currency: Currency;
+  email_verification_tokens: EmailVerificationTokens;
   ingredients: Ingredients;
   marketing_campaigns: MarketingCampaigns;
   oauth_providers: OauthProviders;
@@ -495,6 +519,7 @@ export interface DB {
   order_status: OrderStatus;
   orders: Orders;
   platform_features: PlatformFeatures;
+  password_reset_tokens: PasswordResetTokens;
   product_attributes: ProductAttributes;
   product_images: ProductImages;
   product_ingredients: ProductIngredients;

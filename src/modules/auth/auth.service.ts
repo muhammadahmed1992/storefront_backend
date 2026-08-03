@@ -1,5 +1,6 @@
 // src/modules/auth/auth.service.ts
-import { Injectable, UnauthorizedException, BadRequestException, Inject } from '@nestjs/common';
+import { Injectable, UnauthorizedException, Inject } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Kysely } from 'kysely';
 import * as bcrypt from 'bcrypt';
@@ -18,6 +19,12 @@ import {
   INVALID_CREDENTIALS_MESSAGE,
   validateAuthenticatedSession,
 } from '@Common/utils/auth-session.util';
+import { AuthTokensService } from './auth-tokens.service';
+import { runDbOperation } from '@Common/utils/database-error.util';
+import { buildMailConfig } from '@Config/mail.config';
+
+const EMAIL_NOT_VERIFIED_MESSAGE =
+  'Please verify your email before signing in. Check your inbox for the verification code.';
 
 @Injectable()
 export class AuthService {
@@ -25,32 +32,56 @@ export class AuthService {
     @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
     private readonly jwtService: JwtService,
     private readonly rolesLookup: RolesLookupService,
+    private readonly authTokensService: AuthTokensService,
+    private readonly configService: ConfigService,
   ) {}
 
   async register(dto: RegisterDto, tenantId: number) {
     const saltRounds = 10;
     const passwordHash = await bcrypt.hash(dto.password, saltRounds);
 
+    const user = await runDbOperation(
+      () =>
+        this.db
+          .insertInto('users')
+          .values({
+            tenant_id: tenantId,
+            email: dto.email.toLowerCase().trim(),
+            password_hash: passwordHash,
+            first_name: dto.firstName,
+            last_name: dto.lastName,
+            role_id: this.rolesLookup.requireIdByName(ROLE_CUSTOMER),
+            is_active: true,
+          })
+          .returning(['id', 'email', 'first_name', 'last_name', 'created_at'])
+          .executeTakeFirstOrThrow(),
+      { entity: 'user' },
+    );
+
     try {
-      return await this.db
-        .insertInto('users')
-        .values({
-          tenant_id: tenantId,
-          email: dto.email.toLowerCase().trim(),
-          password_hash: passwordHash,
-          first_name: dto.firstName,
-          last_name: dto.lastName,
-          role_id: this.rolesLookup.requireIdByName(ROLE_CUSTOMER),
-          is_active: true,
-        })
-        .returning(['id', 'email', 'first_name', 'last_name', 'created_at'])
-        .executeTakeFirstOrThrow();
-    } catch (error: any) {
-      if (error.code === '23505') {
-        throw new BadRequestException('Registration could not be completed.');
-      }
-      throw error;
+      await this.authTokensService.issueEmailVerificationOtp(
+        tenantId,
+        user.id,
+        user.email,
+        user.first_name,
+        true,
+      );
+    } catch {
+      // Registration must succeed even if verification email dispatch fails.
     }
+
+    return {
+      message: 'Account created. Please verify your email to continue.',
+      requiresEmailVerification: true,
+      email: user.email,
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name,
+        createdAt: user.created_at,
+      },
+    };
   }
 
   async login(dto: LoginDto, tenantId: number | null) {
@@ -96,6 +127,7 @@ export class AuthService {
         'is_active',
         'is_platform_admin',
         'tenant_id',
+        'email_verified_at',
       ])
       .where('email', '=', dto.email.toLowerCase().trim());
 
@@ -123,6 +155,16 @@ export class AuthService {
     const passwordMatches = await bcrypt.compare(dto.password, user.password_hash);
     if (!passwordMatches) {
       throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
+    }
+
+    const mailEnabled = buildMailConfig(this.configService).enabled;
+    if (
+      mailEnabled &&
+      !user.is_platform_admin &&
+      user.tenant_id != null &&
+      !user.email_verified_at
+    ) {
+      throw new UnauthorizedException(EMAIL_NOT_VERIFIED_MESSAGE);
     }
 
     return user;

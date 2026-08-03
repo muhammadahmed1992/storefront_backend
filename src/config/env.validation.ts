@@ -80,6 +80,96 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   LOG_DIR?: string;
+
+  @IsString()
+  @IsOptional()
+  MAIL_ENABLED?: string;
+
+  @IsString()
+  @IsOptional()
+  MAIL_PROVIDER?: string;
+
+  @IsString()
+  @IsOptional()
+  MAIL_HOST?: string;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(1)
+  @Max(65535)
+  MAIL_PORT?: number;
+
+  @IsString()
+  @IsOptional()
+  MAIL_USERNAME?: string;
+
+  @IsString()
+  @IsOptional()
+  MAIL_PASSWORD?: string;
+
+  @IsString()
+  @IsOptional()
+  MAIL_FROM?: string;
+
+  @IsString()
+  @IsOptional()
+  MAIL_REPLY_TO?: string;
+
+  @IsString()
+  @IsOptional()
+  MAIL_SECURE?: string;
+
+  @IsString()
+  @IsOptional()
+  MAIL_QUEUE_NAME?: string;
+
+  @IsString()
+  @IsOptional()
+  MAIL_ADMIN_EMAIL?: string;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(60)
+  OTP_EXPIRY?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(1)
+  OTP_MAX_ATTEMPTS?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(1)
+  OTP_RESEND_LIMIT?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(60)
+  OTP_RESEND_WINDOW?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(300)
+  PASSWORD_RESET_EXPIRY?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  MAIL_HIGH_VALUE_ORDER_THRESHOLD?: number;
+
+  @IsString()
+  @IsOptional()
+  REDIS_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  REDIS_HOST?: string;
+
+  @IsNumber()
+  @IsOptional()
+  @Min(1)
+  @Max(65535)
+  REDIS_PORT?: number;
 }
 
 export function validate(config: Record<string, unknown>) {

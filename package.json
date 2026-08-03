@@ -15,7 +15,10 @@
     "db:seed": "cross-env PGPASSWORD=abc@123 psql -h localhost -U tempux_user -d pharmaceris_db -f seed-initial-data.sql",
     "db:seed:rbac": "cross-env PGPASSWORD=abc@123 psql -h localhost -U tempux_user -d pharmaceris_db -f seed-rbac-data.sql",
     "start": "nest start",
-    "dev": "nest start --watch",
+    "dev": "pnpm run redis:start && nest start --watch",
+    "redis:setup": "powershell -ExecutionPolicy Bypass -File scripts/setup-redis.ps1",
+    "redis:start": "powershell -ExecutionPolicy Bypass -File scripts/start-redis.ps1",
+    "redis:stop": "powershell -ExecutionPolicy Bypass -File scripts/stop-redis.ps1",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "pm2:start": "pm2 start ecosystem.config.js",
@@ -41,20 +44,25 @@
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
   "dependencies": {
+    "@nestjs/bullmq": "^11.0.4",
     "@nestjs/common": "^11.1.21",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.0.1",
+    "@nestjs/event-emitter": "^3.1.0",
     "@nestjs/jwt": "^11.0.2",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/swagger": "^11.4.3",
     "@nestjs/terminus": "^11.1.1",
     "@types/multer": "^2.1.0",
     "bcrypt": "^6.0.0",
+    "bullmq": "^5.81.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "cookie-parser": "^1.4.7",
+    "ioredis": "^6.0.0",
     "kysely": "^0.28.17",
     "nestjs-pino": "^4.6.1",
+    "nodemailer": "^9.0.3",
     "pg": "^8.20.0",
     "pino": "^10.3.1",
     "pino-http": "^11.0.0",
@@ -75,6 +83,7 @@
     "@types/express": "^5.0.0",
     "@types/jest": "^29.5.14",
     "@types/node": "^22.10.7",
+    "@types/nodemailer": "^8.0.1",
     "@types/pg": "^8.20.0",
     "@types/supertest": "^6.0.2",
     "cross-env": "^10.1.0",
@@ -115,7 +124,10 @@
     "moduleNameMapper": {
       "^@Common/(.*)$": "<rootDir>/common/$1",
       "^@DataAccess/(.*)$": "<rootDir>/data-access/$1",
-      "^@Decorators/(.*)$": "<rootDir>/common/decorators/$1"
+      "^@Decorators/(.*)$": "<rootDir>/common/decorators/$1",
+      "^@Modules/(.*)$": "<rootDir>/modules/$1",
+      "^@Config/(.*)$": "<rootDir>/config/$1",
+      "^@Auth/(.*)$": "<rootDir>/modules/auth/$1"
     }
   }
 }

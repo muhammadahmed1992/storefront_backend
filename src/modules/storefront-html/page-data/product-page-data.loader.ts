@@ -16,11 +16,10 @@ import {
 } from '../utils/parsed-query.factory';
 import { ProductPageData } from './product-page-data.types';
 import {
-  activeVariants,
   findBestCheckoutCampaignForProduct,
   mapRelatedProductCard,
   mapVariantPricing,
-  pickDefaultVariant,
+  pickVariantBySku,
   resolveBrandSlug,
   resolveCategorySlug,
   resolveGalleryUrls,
@@ -33,6 +32,7 @@ export interface ProductPageLoadOptions {
   slug?: string;
   legacyId?: string;
   categorySlug?: string;
+  sku?: string;
 }
 
 @Injectable()
@@ -71,8 +71,7 @@ export class ProductPageDataLoader {
       `http://localhost:${this.configService.get<number>('PORT', 3000)}`,
     );
 
-    const variants = activeVariants(product);
-    const selectedVariant = pickDefaultVariant(variants);
+    const selectedVariant = pickVariantBySku(product, options.sku);
     const selectedVariantId = selectedVariant ? Number(selectedVariant.id) : null;
     const galleryUrls = resolveGalleryUrls(product, assetsBaseUrl, apiBaseUrl);
 

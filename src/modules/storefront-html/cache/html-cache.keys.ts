@@ -34,8 +34,10 @@ export function buildCampaignCacheKey(tenantId: number, slug: string): string {
   return `${buildTenantScopedPrefix(tenantId)}:campaign:${normalizeSlug(slug)}`;
 }
 
-export function buildProductCacheKey(tenantId: number, slug: string): string {
-  return `${buildTenantScopedPrefix(tenantId)}:product:${normalizeSlug(slug)}`;
+export function buildProductCacheKey(tenantId: number, slug: string, sku?: string): string {
+  const base = `${buildTenantScopedPrefix(tenantId)}:product:${normalizeSlug(slug)}`;
+  const normalizedSku = String(sku || '').trim().toLowerCase();
+  return normalizedSku ? `${base}:sku:${normalizeSlug(normalizedSku)}` : base;
 }
 
 export function buildHtmlCacheKey(
@@ -65,7 +67,7 @@ export function buildHtmlCacheKey(
         : null;
     case StorefrontPageType.PRODUCT:
       return route.params.slug
-        ? buildProductCacheKey(tenantId, route.params.slug)
+        ? buildProductCacheKey(tenantId, route.params.slug, route.params.sku)
         : null;
     default:
       return null;

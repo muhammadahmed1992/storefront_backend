@@ -48,6 +48,7 @@ export class StorefrontHtmlMiddleware implements NestMiddleware {
     }
 
     const pathname = (req.path || '/').split('?')[0] || '/';
+    const skuParam = typeof req.query?.sku === 'string' ? req.query.sku : undefined;
     if (SKIP_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
       return next();
     }
@@ -69,6 +70,7 @@ export class StorefrontHtmlMiddleware implements NestMiddleware {
           pathname,
           tenantStore.id,
           tenantStore.domainIdentifier,
+          skuParam ? { sku: skuParam } : {},
         );
 
         sendStorefrontHtmlResponse(res, result);

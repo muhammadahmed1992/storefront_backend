@@ -1,15 +1,2 @@
-/** Mirrors storefront_frontend/utils/routing/routes.js RESERVED_SEGMENTS. */
-export const RESERVED_SEGMENTS = new Set([
-  'products',
-  'brands',
-  'categories',
-  'campaigns',
-  'cart',
-  'checkout',
-  'confirmation',
-  'login',
-  'signup',
-  'saved',
-  'admin',
-  'product',
-]);
+/** Re-exports shared route contract constants. */
+export { RESERVED_SEGMENTS } from '../../../shared/routes/product-routes.contract';

@@ -1,24 +1,11 @@
 import { StorefrontPageType } from './storefront-page-type.enum';
 import { RESERVED_SEGMENTS } from './reserved-segments';
 import { ResolvedStorefrontRoute } from './storefront-route.types';
-
-function normalizePathname(pathname: string): string {
-  const path = pathname.split('?')[0] || '/';
-  if (!path.startsWith('/')) {
-    return `/${path}`;
-  }
-  return path.length > 1 && path.endsWith('/')
-    ? path.slice(0, -1)
-    : path;
-}
-
-function decodeSegment(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
+import {
+  decodeRouteSegment,
+  normalizeStorefrontPathname,
+  parseProductPath,
+} from '../../../shared/routes/product-routes.contract';
 
 function cacheableRoute(
   pathname: string,
@@ -56,11 +43,14 @@ function nonCacheableRoute(pathname: string): ResolvedStorefrontRoute {
 
 /**
  * Resolve a storefront pathname into a cacheable browsing route.
- * Mirrors storefront_frontend/utils/routing/routes.js parsePath semantics
- * for server-generated HTML pages only.
+ * Product path semantics come from the shared route contract.
  */
-export function resolveStorefrontRoute(pathname: string): ResolvedStorefrontRoute {
-  const path = normalizePathname(pathname);
+export function resolveStorefrontRoute(
+  pathname: string,
+  query: Record<string, string | undefined> = {},
+): ResolvedStorefrontRoute {
+  const path = normalizeStorefrontPathname(pathname);
+  const sku = query.sku?.trim() || undefined;
 
   if (
     path === '/cart'
@@ -68,6 +58,7 @@ export function resolveStorefrontRoute(pathname: string): ResolvedStorefrontRout
     || path === '/confirmation'
     || path === '/login'
     || path === '/signup'
+    || path === '/verify-email'
     || path === '/saved'
     || path === '/admin'
     || path.startsWith('/admin/')
@@ -89,45 +80,40 @@ export function resolveStorefrontRoute(pathname: string): ResolvedStorefrontRout
 
   const campaignMatch = path.match(/^\/campaigns\/([^/]+)$/);
   if (campaignMatch) {
-    const slug = decodeSegment(campaignMatch[1]);
+    const slug = decodeRouteSegment(campaignMatch[1]);
     return cacheableRoute(path, StorefrontPageType.CAMPAIGN, { slug });
   }
 
   const brandMatch = path.match(/^\/brands\/([^/]+)$/);
   if (brandMatch) {
-    const slug = decodeSegment(brandMatch[1]);
+    const slug = decodeRouteSegment(brandMatch[1]);
     return cacheableRoute(path, StorefrontPageType.BRAND, { slug });
   }
 
   const categoryMatch = path.match(/^\/categories\/([^/]+)$/);
   if (categoryMatch) {
-    const slug = decodeSegment(categoryMatch[1]);
+    const slug = decodeRouteSegment(categoryMatch[1]);
     if (RESERVED_SEGMENTS.has(slug)) {
       return nonCacheableRoute(path);
     }
     return cacheableRoute(path, StorefrontPageType.CATEGORY, { slug });
   }
 
-  const legacyProductMatch = path.match(/^\/product\/(.+)$/);
-  if (legacyProductMatch) {
-    const segment = decodeSegment(legacyProductMatch[1]);
-    if (/^\d+$/.test(segment)) {
-      return cacheableRoute(path, StorefrontPageType.PRODUCT, { legacyId: segment });
-    }
-    return cacheableRoute(path, StorefrontPageType.PRODUCT, { slug: segment });
-  }
-
-  const canonicalProductMatch = path.match(/^\/([^/]+)\/([^/]+)$/);
-  if (canonicalProductMatch) {
-    const categorySlug = decodeSegment(canonicalProductMatch[1]);
-    const productSlug = decodeSegment(canonicalProductMatch[2]);
-    if (!RESERVED_SEGMENTS.has(categorySlug)) {
+  const parsedProduct = parseProductPath(path);
+  if (parsedProduct) {
+    const { params } = parsedProduct;
+    if (params.id) {
       return cacheableRoute(path, StorefrontPageType.PRODUCT, {
-        slug: productSlug,
-        categorySlug,
-        productSlug,
+        legacyId: params.id,
+        sku,
       });
     }
+    return cacheableRoute(path, StorefrontPageType.PRODUCT, {
+      slug: params.slug,
+      categorySlug: params.category,
+      productSlug: params.slug,
+      sku,
+    });
   }
 
   return nonCacheableRoute(path);

@@ -5,6 +5,8 @@ export interface StorefrontRouteParams {
   categorySlug?: string;
   productSlug?: string;
   legacyId?: string;
+  /** Selected variant SKU from ?sku= query (variant-aware SSR cache). */
+  sku?: string;
 }
 
 export interface ResolvedStorefrontRoute {

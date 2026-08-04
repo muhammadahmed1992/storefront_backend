@@ -17,6 +17,7 @@ describe('html-cache.keys', () => {
     expect(buildBrandCacheKey(7, 'Dove')).toBe('tenant:7:brand:dove');
     expect(buildCampaignCacheKey(7, 'Summer-Sale')).toBe('tenant:7:campaign:summer-sale');
     expect(buildProductCacheKey(7, 'Acne-Gel')).toBe('tenant:7:product:acne-gel');
+    expect(buildProductCacheKey(7, 'Acne-Gel', 'SKU-001')).toBe('tenant:7:product:acne-gel:sku:sku-001');
   });
 
   it('builds cache keys from resolved routes', () => {

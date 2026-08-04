@@ -8,9 +8,10 @@ import {
 import { RelatedProductCard, ProductPageData } from '../page-data/product-page-data.types';
 import {
   activeVariants,
+  buildProductHighlights,
   campaignEndsInDaysLabel,
   formatProductDetailPricingHtml,
-  formatSaveDisplayText,
+  formatProductDetailSaveHtml,
   isPurchasableVariant,
   mapVariantPricing,
   variantLabel,
@@ -36,7 +37,7 @@ export class ProductPageTemplate {
   private renderOutlet(data: ProductPageData): string {
     return `
 ${this.renderBreadcrumbs(data)}
-<section class="py-10">
+<section style="padding: var(--space-10) 0;">
   <div class="container">
     <div id="productContent">
 ${this.renderProductContent(data)}
@@ -52,7 +53,7 @@ ${this.renderProductContent(data)}
     const catHref = data.categorySlug ? categoryListingPath(data.categorySlug) : '/products';
 
     return `
-<section class="bg-neutral-100 py-4">
+<section class="bg-neutral-100" style="padding: var(--space-6) 0;">
   <div class="container">
     <ul class="d-flex links-color-secondary text-secondary gap-1 flex-wrap mb-0" id="breadcrumbList">
       <li><a href="/" data-spa>Home</a></li>
@@ -66,11 +67,15 @@ ${this.renderProductContent(data)}
 
   private displayTitle(data: ProductPageData): string {
     const product = data.product;
-    const variants = activeVariants(product);
-    const selected = variants.find((v) => Number(v.id) === data.selectedVariantId)
+    const selected = this.selectedVariant(data);
+    return String(selected?.displayName ?? selected?.display_name ?? product.name ?? data.productSlug);
+  }
+
+  private selectedVariant(data: ProductPageData) {
+    const variants = activeVariants(data.product);
+    return variants.find((v) => Number(v.id) === data.selectedVariantId)
       || variants[0]
       || null;
-    return String(selected?.displayName ?? selected?.display_name ?? product.name ?? data.productSlug);
   }
 
   private renderProductContent(data: ProductPageData): string {
@@ -78,9 +83,7 @@ ${this.renderProductContent(data)}
     const currencyCode = data.tenantSettings.currencyCode;
     const discountsEnabled = data.discountsEnabled;
     const variants = activeVariants(product);
-    const selectedVariant = variants.find((v) => Number(v.id) === data.selectedVariantId)
-      || variants[0]
-      || null;
+    const selectedVariant = this.selectedVariant(data);
     const displayTitle = this.displayTitle(data);
     const brandName = String(product.brandName ?? product.brand_name ?? '');
     const categoryName = String(product.categoryName ?? product.category_name ?? '');
@@ -94,42 +97,67 @@ ${this.renderProductContent(data)}
     const ingredients = (product.ingredients as Array<Record<string, unknown>>) || [];
     const campaign = data.productCampaign;
     const campaignEndsLabel = campaign ? campaignEndsInDaysLabel(campaign.validUntil ?? campaign.valid_until) : null;
+    const highlights = buildProductHighlights(product);
 
     return `
-<div class="row">
+<div class="pdp-layout">
 
-  <aside class="lg:col-5 md:col-6">
-    <figure class="gallery-wrap mb-5 lg:mb-0">
-      <a href="${escapeHtml(mainImg)}" class="d-block bg-neutral-200 rounded" style="height:450px;">
-        <img src="${escapeHtml(mainImg)}" alt="${escapeHtml(displayTitle)}" class="w-full h-full rounded" style="object-fit:contain;" id="mainImg">
+  <div class="pdp-gallery">
+    <figure class="pdp-gallery-figure">
+      <a href="${escapeHtml(mainImg)}" class="pdp-gallery-main" data-zoom>
+        <img src="${escapeHtml(mainImg)}" alt="${escapeHtml(displayTitle)}" class="pdp-gallery-image" id="mainImg" loading="eager">
       </a>
       ${data.galleryUrls.length > 1 ? `
-      <div class="my-3 gap-1 overflow-auto whitespace-nowrap scrollbar-thin text-center">
+      <div class="pdp-gallery-thumbs">
         ${data.galleryUrls.map((src, i) => `
-        <a href="#" class="item-thumb hover:opacity-80 thumb-btn" data-src="${escapeHtml(src)}">
-          <img class="rounded" height="70" src="${escapeHtml(src)}" alt="Thumb ${i + 1}" style="object-fit:contain;">
-        </a>`).join('')}
+        <button type="button" class="pdp-thumb-btn ${i === 0 ? 'is-active' : ''}" data-src="${escapeHtml(src)}" aria-label="View image ${i + 1}">
+          <img src="${escapeHtml(src)}" alt="Thumbnail ${i + 1}" loading="lazy">
+        </button>`).join('')}
       </div>` : ''}
     </figure>
-  </aside>
+  </div>
 
-  <main class="lg:col-4 md:col-6">
-    <article>
-      <h5 class="mt-2" id="productTitle">${escapeHtml(displayTitle)}</h5>
-      ${brandName && brandHref ? `<p class="text-secondary mb-2"><a href="${escapeHtml(brandHref)}" data-spa>${escapeHtml(brandName)}</a></p>` : ''}
-      ${categoryName ? `<p class="text-secondary mb-2"><a href="${escapeHtml(catHref)}" data-spa>${escapeHtml(categoryName)}</a></p>` : ''}
+  <div class="pdp-info">
+    <article class="pdp-info-inner">
+      ${brandName && brandHref ? `
+      <p class="pdp-brand">
+        <a href="${escapeHtml(brandHref)}" data-spa>${escapeHtml(brandName)}</a>
+      </p>` : ''}
 
-      <p id="stockDisplay" class="${purchasable ? 'text-green' : 'text-secondary'} d-flex align-items-center mb-3">
-        ${purchasable ? 'In stock' : (stock <= 0 ? 'Out of stock' : 'Currently unavailable')}
-        ${selectedVariant?.sku ? `<span class="text-muted ml-2">• SKU: ${escapeHtml(String(selectedVariant.sku))}</span>` : ''}
+      <h1 class="pdp-title" id="productTitle">${escapeHtml(displayTitle)}</h1>
+
+      ${categoryName ? `
+      <p class="pdp-category">
+        <a href="${escapeHtml(catHref)}" data-spa>${escapeHtml(categoryName)}</a>
+      </p>` : ''}
+
+      <p id="stockDisplay" class="pdp-stock ${purchasable ? 'pdp-stock--available' : 'pdp-stock--unavailable'}">
+        ${purchasable ? '✓ In stock' : (stock <= 0 ? '✕ Out of stock' : 'Currently unavailable')}
+        ${selectedVariant?.sku ? `<span class="pdp-sku">SKU: ${escapeHtml(String(selectedVariant.sku))}</span>` : ''}
       </p>
 
-      ${product.description ? `<p class="my-4 text-secondary">${escapeHtml(String(product.description))}</p>` : ''}
+      ${highlights.length ? `
+      <div class="pdp-highlights">
+        ${highlights.map((h) => `
+        <div class="pdp-highlight-item">
+          <svg class="pdp-highlight-icon" width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path d="M13.3337 4L6.00033 11.3333L2.66699 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>${escapeHtml(h)}</span>
+        </div>`).join('')}
+      </div>` : ''}
+
+      ${product.description ? `
+      <div class="pdp-description-preview">
+        ${escapeHtml(String(product.description).slice(0, 320))}${String(product.description).length > 320 ? '...' : ''}
+      </div>` : ''}
 
       ${variants.length > 1 ? `
-      <div class="mb-4">
-        <p class="form-label font-semibold mb-2">Variant <span class="text-danger">*</span></p>
-        <select class="form-select" id="variantSelect" required>
+      <div class="pdp-field">
+        <label class="pdp-field-label" for="variantSelect">
+          Variant <span class="text-danger">*</span>
+        </label>
+        <select class="pdp-select" id="variantSelect" required>
           ${variants.map((v) => {
             const variantPricing = mapVariantPricing(v, product, currencyCode, discountsEnabled);
             const selected = Number(v.id) === Number(selectedVariant?.id);
@@ -138,72 +166,84 @@ ${this.renderProductContent(data)}
         </select>
       </div>` : ''}
 
-      ${attributes.length ? `
-      <ul class="my-4 list-style-disc list-postion-inside d-flex flex-col gap-1">
-        ${attributes.map((a) => `<li><strong>${escapeHtml(String(a.attributeTypeName ?? a.name ?? 'Attribute'))}:</strong> ${escapeHtml(String(a.attributeValue ?? a.valueString ?? a.value ?? '—'))}</li>`).join('')}
-      </ul>` : ''}
+    </article>
+  </div>
 
-      ${ingredients.length ? `
-      <div class="mb-4">
-        <p class="form-label font-semibold mb-2">Ingredients</p>
-        <ul class="list-style-disc list-postion-inside">
-          ${ingredients.map((ing) => `<li>${escapeHtml(String(ing.name))}${ing.concentration ? ` (${escapeHtml(String(ing.concentration))})` : ''}</li>`).join('')}
-        </ul>
+  <aside class="pdp-purchase">
+    <div class="pdp-purchase-card">
+      <div class="pdp-price-block">
+        <div class="pdp-price" id="priceDisplay">${formatProductDetailPricingHtml(pricing)}</div>
+        ${pricing.hasDiscount
+          ? `<p class="pdp-savings" id="saveDisplay">${formatProductDetailSaveHtml(pricing, currencyCode)}</p>`
+          : '<p class="pdp-savings" id="saveDisplay" style="display:none;"></p>'}
+      </div>
+
+      ${campaign ? `
+      <div class="pdp-campaign">
+        <div class="pdp-campaign-content">
+          <a href="${escapeHtml(campaignDetailPath(String(campaign.slug ?? campaign.id ?? '')))}" class="pdp-campaign-title" data-spa>✦ ${escapeHtml(String(campaign.title ?? ''))}</a>
+          ${campaignEndsLabel ? `<span class="pdp-campaign-expiry">${escapeHtml(campaignEndsLabel)}</span>` : ''}
+        </div>
       </div>` : ''}
 
-      <div class="mb-5">
-        <p class="form-label font-semibold mb-3">Quantity:</p>
-        <div class="d-flex">
-          <button class="btn btn-icon btn-default rounded-right-0" id="qtyMinus" style="margin-right:-1px;">−</button>
-          <input class="form-control rounded-0 text-center flex-shrink" id="qtyInput" value="1" min="1" max="99" type="number" style="max-width:60px;position:relative;z-index:10;">
-          <button class="btn btn-icon btn-default rounded-left-0" id="qtyPlus" style="margin-left:-1px;">+</button>
+      <div class="pdp-field">
+        <label class="pdp-field-label">Quantity</label>
+        <div class="pdp-qty-control">
+          <button type="button" class="pdp-qty-btn" id="qtyMinus" aria-label="Decrease quantity">−</button>
+          <input type="number" class="pdp-qty-input" id="qtyInput" value="1" min="1" max="99" aria-label="Quantity">
+          <button type="button" class="pdp-qty-btn" id="qtyPlus" aria-label="Increase quantity">+</button>
         </div>
       </div>
-    </article>
-  </main>
 
-  <aside class="lg:col-3 md:col-6">
-    <div class="card p-4 border-primary border-width-2">
-      <div class="mb-1" id="priceDisplay">${formatProductDetailPricingHtml(pricing)}</div>
-      <p class="text-green text-sm mb-3" id="saveDisplay" ${pricing.hasDiscount ? '' : 'style="display:none"'}>${escapeHtml(formatSaveDisplayText(pricing, currencyCode))}</p>
-      ${campaign ? `
-      <div class="mb-3 p-3 rounded" style="background:#fef2f2;border:1px solid #fecaca;">
-        <p class="mb-1" style="font-size:13px;font-weight:600;">Included in</p>
-        <p class="mb-1"><a href="${escapeHtml(campaignDetailPath(String(campaign.slug ?? campaign.id ?? '')))}" class="text-initial" data-spa>${escapeHtml(String(campaign.title ?? ''))} Campaign</a></p>
-        ${campaignEndsLabel ? `<p class="text-secondary mb-0" style="font-size:12px;">${escapeHtml(campaignEndsLabel)}</p>` : ''}
-      </div>` : ''}
-      <p class="text-sm text-secondary mb-4">Price per piece, includes VAT</p>
-
-      <div class="d-grid gap-2">
-        <button class="btn btn-primary" id="addToCartBtn" ${!purchasable ? 'disabled' : ''}>Add to cart</button>
-        <button class="btn btn-primary-subtle" id="buyNowBtn" ${!purchasable ? 'disabled' : ''}>Buy now</button>
+      <div class="pdp-actions">
+        <button type="button" class="btn btn-primary pdp-btn-primary" id="addToCartBtn" ${!purchasable ? 'disabled' : ''}>Add to Cart</button>
+        <button type="button" class="btn btn-primary-subtle pdp-btn-secondary" id="buyNowBtn" ${!purchasable ? 'disabled' : ''}>Buy Now</button>
+        <div id="pdpWishlistSlot" class="pdp-wishlist-slot"></div>
       </div>
+
     </div>
   </aside>
 
 </div>
 
-<hr class="mt-8">
-
-<div class="row pt-8">
-  <div class="lg:col-12">
-    <article class="article-wrap">
-      <h5 class="mb-2">Detailed information</h5>
-      <p class="text-secondary">${escapeHtml(String(product.description || 'No additional details available.'))}</p>
-      ${attributes.length ? `
-      <table class="table border-top mt-4">
-        ${attributes.map((a) => `<tr><th>${escapeHtml(String(a.attributeTypeName ?? a.name ?? 'Attribute'))}</th><td>${escapeHtml(String(a.attributeValue ?? a.valueString ?? a.value ?? '—'))}</td></tr>`).join('')}
-      </table>` : ''}
-      ${ingredients.length ? `
-      <h6 class="mt-4 mb-2">Ingredients</h6>
-      <table class="table border-top">
-        ${ingredients.map((ing) => `<tr><th>${escapeHtml(String(ing.name))}</th><td>${escapeHtml(String(ing.concentration || '—'))}</td></tr>`).join('')}
-      </table>` : ''}
-    </article>
+<section class="pdp-section pdp-description-section">
+  <div class="container">
+    <div class="pdp-content-width">
+      <h2 class="pdp-section-title">Product Story</h2>
+      <div class="pdp-description-content">
+        ${escapeHtml(String(product.description || 'No additional details available for this product.'))}
+      </div>
+    </div>
   </div>
-</div>
+</section>
 
-<br>
+${attributes.length || ingredients.length || selectedVariant?.sku ? `
+<section class="pdp-section pdp-specifications-section">
+  <div class="container">
+    <div class="pdp-content-width">
+      <h2 class="pdp-section-title">Specifications</h2>
+      <dl class="pdp-spec-grid">
+        ${brandName ? `
+        <dt>Brand</dt>
+        <dd>${brandHref ? `<a href="${escapeHtml(brandHref)}" data-spa>${escapeHtml(brandName)}</a>` : escapeHtml(brandName)}</dd>` : ''}
+        ${categoryName ? `
+        <dt>Category</dt>
+        <dd>${escapeHtml(categoryName)}</dd>` : ''}
+        ${selectedVariant?.sku ? `
+        <dt>SKU</dt>
+        <dd>${escapeHtml(String(selectedVariant.sku))}</dd>` : ''}
+        ${attributes.map((a) => `
+        <dt>${escapeHtml(String(a.attributeTypeName ?? a.name ?? 'Attribute'))}</dt>
+        <dd>${escapeHtml(String(a.attributeValue ?? a.valueString ?? a.value ?? '—'))}</dd>`).join('')}
+        ${ingredients.length ? `
+        <dt>Ingredients</dt>
+        <dd>${ingredients.map((ing) => `${escapeHtml(String(ing.name))}${ing.concentration ? ` (${escapeHtml(String(ing.concentration))})` : ''}`).join(', ')}</dd>` : ''}
+      </dl>
+    </div>
+  </div>
+</section>` : ''}
+
+<section class="pdp-section pdp-reviews-section" id="productReviewsSection"></section>
 
 ${this.renderRelatedSection(data)}`;
   }
@@ -214,12 +254,19 @@ ${this.renderRelatedSection(data)}`;
     }
 
     return `
-<div id="relatedSection">
-  <h5 class="mb-5 text-xl">You may also like</h5>
-  <div class="row row-cols-2 lg:row-cols-4 gap-rows-8 max-sm:gap-1" id="relatedGrid">
-    ${data.relatedProducts.map((p) => this.renderRelatedCard(p)).join('')}
+<section class="pdp-section pdp-related-section" id="relatedSection">
+  <div class="container">
+    <div class="home-section-head">
+      <div>
+        <h2 class="home-section-title">You May Also Like</h2>
+        <p class="home-section-subtitle">Curated recommendations based on this product</p>
+      </div>
+    </div>
+    <div class="row row-cols-2 lg:row-cols-4 gap-rows-8" id="relatedGrid">
+      ${data.relatedProducts.map((p) => this.renderRelatedCard(p)).join('')}
+    </div>
   </div>
-</div>`;
+</section>`;
   }
 
   private renderRelatedCard(p: RelatedProductCard): string {
@@ -234,10 +281,12 @@ ${this.renderRelatedSection(data)}`;
     return `
 <div>
   <figure class="relative">
-    <a href="${escapeHtml(p.href)}" class="d-block overflow-hidden rounded bg-neutral-200 h-80 max-sm:h-60" data-spa style="position:relative;">
-      ${badge}
-      <img src="${escapeHtml(p.imageUrl)}" class="w-full h-full" style="object-fit:contain;" alt="${escapeHtml(p.name)}" loading="lazy">
-    </a>
+    <div class="product-card-image-wrap relative">
+      <a href="${escapeHtml(p.href)}" class="d-block overflow-hidden rounded bg-neutral-200 h-80 max-sm:h-60" data-spa style="position:relative;">
+        ${badge}
+        <img src="${escapeHtml(p.imageUrl)}" class="w-full h-full" style="object-fit:contain;" alt="${escapeHtml(p.name)}" loading="lazy">
+      </a>
+    </div>
     <figcaption class="py-3 d-grid gap-1">
       <p class="mb-1" style="height:40px;overflow:hidden;font-size:13px;">
         <a href="${escapeHtml(p.href)}" class="text-initial hover:text-primary text-decoration-none" data-spa>${escapeHtml(p.name)}</a>

@@ -7,7 +7,9 @@ import {
 } from '@Common/constants/currency.constants';
 import { isTenantFeatureEnabled } from '@Common/utils/tenant-features.util';
 import { ProductsService } from '@Modules/products/products.service';
+import { CategoriesService } from '@Modules/categories/categories.service';
 import { CampaignsService } from '@Modules/campaigns/campaigns.service';
+import { enrichProductCategoryTaxonomy } from '@Modules/categories/product-category-taxonomy.util';
 import { AdminNavigationService } from '@Modules/admin/admin-navigation.service';
 import {
   buildParsedQuery,
@@ -44,6 +46,7 @@ export interface ProductPageLoadOptions {
 export class ProductPageDataLoader {
   constructor(
     private readonly productsService: ProductsService,
+    private readonly categoriesService: CategoriesService,
     private readonly campaignsService: CampaignsService,
     private readonly navigationService: AdminNavigationService,
     private readonly configService: ConfigService,
@@ -55,7 +58,10 @@ export class ProductPageDataLoader {
     options: ProductPageLoadOptions,
   ): Promise<ProductPageData> {
     const productRecord = await this.resolveProduct(options);
-    const product = productRecord as Record<string, unknown>;
+    const product = await enrichProductCategoryTaxonomy(
+      this.categoriesService,
+      productRecord as Record<string, unknown>,
+    );
     const productSlug = String(
       product.slug ?? options.productSlug ?? options.slug ?? product.id ?? '',
     );

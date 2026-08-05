@@ -33,6 +33,7 @@ import {
   invalidateBrandHtmlCacheForBrandId,
 } from '@Common/utils/invalidate-brand-html-cache.util';
 import { CategoriesService } from '@Modules/categories/categories.service';
+import { enrichProductCategoryTaxonomy } from '@Modules/categories/product-category-taxonomy.util';
 import { BrandsService } from '@Modules/brands/brands.service';
 import { CampaignsService } from '@Modules/campaigns/campaigns.service';
 import {
@@ -48,11 +49,10 @@ export class ProductsService {
     private readonly repository: ProductsRepository,
     private readonly attributeResolver: AttributeValueResolverService,
     private readonly ownership: TenantOwnershipService,
+    private readonly categoriesService: CategoriesService,
     @Inject(DATABASE_CONNECTION) private readonly db: Kysely<DB>,
     @Optional()
     private readonly htmlCacheInvalidation?: HtmlCacheInvalidationService,
-    @Optional()
-    private readonly categoriesService?: CategoriesService,
     @Optional()
     private readonly brandsService?: BrandsService,
     @Optional()
@@ -254,9 +254,10 @@ export class ProductsService {
     if (!detail) {
       throw new NotFoundException(`Product ${id} not found`);
     }
-    return mapProductDetail(detail.product, detail.variants, detail.extras, {
+    const mapped = mapProductDetail(detail.product, detail.variants, detail.extras, {
       discountsEnabled: this.discountsEnabled,
     });
+    return enrichProductCategoryTaxonomy(this.categoriesService, mapped);
   }
 
   async findAll(query: ProductListQueryDto, pipeParsed?: ParsedQuery) {

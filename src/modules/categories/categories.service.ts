@@ -15,6 +15,10 @@ import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
 import { invalidateHomepageHtmlCache } from '@Common/utils/invalidate-homepage-cache.util';
 import { invalidateCategoryHtmlCache } from '@Common/utils/invalidate-category-html-cache.util';
+import {
+  CategoryHierarchyNode,
+  resolveCategoryAncestorHierarchy,
+} from './category-hierarchy.util';
 
 export interface CategoryTree {
   id: number;
@@ -70,6 +74,12 @@ export class CategoriesService {
       throw new NotFoundException(`Category with slug "${slug}" not found`);
     }
     return category;
+  }
+
+  async resolveAncestorHierarchy(
+    categoryId: number | null | undefined,
+  ): Promise<CategoryHierarchyNode[]> {
+    return resolveCategoryAncestorHierarchy(this.repository, categoryId);
   }
 
   async create(dto: CreateCategoryDto, tenantId: number) {

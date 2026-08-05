@@ -5,6 +5,10 @@ import {
   campaignDetailPath,
   categoryListingPath,
 } from '../utils/storefront-path.util';
+import {
+  buildProductBreadcrumb,
+  renderBreadcrumbsHtml,
+} from '../../../shared/breadcrumbs/product-breadcrumb';
 import { RelatedProductCard, ProductPageData } from '../page-data/product-page-data.types';
 import {
   activeVariants,
@@ -53,19 +57,15 @@ ${this.renderProductContent(data)}
   }
 
   private renderBreadcrumbs(data: ProductPageData): string {
-    const product = data.product;
-    const displayTitle = this.displayTitle(data);
-    const categoryName = String(product.categoryName ?? product.category_name ?? '');
-    const catHref = data.categorySlug ? categoryListingPath(data.categorySlug) : '/products';
+    const breadcrumbItemsHtml = renderBreadcrumbsHtml(
+      buildProductBreadcrumb(data.product as Record<string, unknown>),
+    );
 
     return `
 <section class="bg-neutral-100" style="padding: var(--space-6) 0;">
   <div class="container">
     <ul class="d-flex links-color-secondary text-secondary gap-1 flex-wrap mb-0" id="breadcrumbList">
-      <li><a href="/" data-spa>Home</a></li>
-      <li><span class="px-1">/</span><a href="/products" data-spa>Products</a></li>
-      ${categoryName ? `<li><span class="px-1">/</span><a href="${escapeHtml(catHref)}" data-spa>${escapeHtml(categoryName)}</a></li>` : ''}
-      <li><span class="px-1">/</span><span id="breadProduct">${escapeHtml(displayTitle)}</span></li>
+      ${breadcrumbItemsHtml}
     </ul>
   </div>
 </section>`;

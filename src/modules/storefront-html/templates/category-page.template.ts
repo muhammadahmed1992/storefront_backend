@@ -4,7 +4,6 @@ import { categoryListingPath } from '../utils/storefront-path.util';
 import { CategoryPageData } from '../page-data/category-page-data.types';
 import {
   buildListingResultsCountLabel,
-  renderListingBreadcrumbSection,
   renderListingCampaignBanner,
   renderListingFilterLink,
   renderListingPageShell,
@@ -29,15 +28,7 @@ export class CategoryPageTemplate {
   }
 
   private renderOutlet(data: CategoryPageData): string {
-    const breadcrumbs = renderListingBreadcrumbSection(`
-      <li><a href="/" data-spa>Home</a></li>
-      <li>/</li>
-      <li><a href="/categories" data-spa>Categories</a></li>
-      <li>/</li>
-      <li>${escapeHtml(data.categoryName)}</li>`);
-
     return `
-${breadcrumbs}
 ${renderListingTitleSection(data.categoryName, data.categoryDescription)}
 ${this.renderListing(data)}`;
   }

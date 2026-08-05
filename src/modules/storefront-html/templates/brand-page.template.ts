@@ -4,7 +4,6 @@ import { brandListingPath } from '../utils/storefront-path.util';
 import { BrandPageData } from '../page-data/brand-page-data.types';
 import {
   buildListingResultsCountLabel,
-  renderListingBreadcrumbSection,
   renderListingCampaignBanner,
   renderListingFilterLink,
   renderListingPageShell,
@@ -29,15 +28,7 @@ export class BrandPageTemplate {
   }
 
   private renderOutlet(data: BrandPageData): string {
-    const breadcrumbs = renderListingBreadcrumbSection(`
-      <li><a href="/" data-spa>Home</a></li>
-      <li>/</li>
-      <li><a href="/brands" data-spa>Brands</a></li>
-      <li>/</li>
-      <li>${escapeHtml(data.brandName)}</li>`);
-
     return `
-${breadcrumbs}
 ${renderListingTitleSection(data.brandName, data.brandDescription)}
 ${this.renderListing(data)}`;
   }

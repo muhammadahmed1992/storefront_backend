@@ -79,17 +79,6 @@ export function renderListingTitleSection(title: string, description: string | n
 </section>`;
 }
 
-export function renderListingBreadcrumbSection(itemsHtml: string): string {
-  return `
-<section class="bg-neutral-100 py-3">
-  <div class="container">
-    <ul class="d-flex links-color-secondary text-secondary gap-1 flex-wrap mb-0">
-      ${itemsHtml}
-    </ul>
-  </div>
-</section>`;
-}
-
 export function renderListingSidebarFilters(options: ListingSidebarFiltersOptions): string {
   const allProductsClass = options.allProductsActive ? ' text-primary' : '';
   return `

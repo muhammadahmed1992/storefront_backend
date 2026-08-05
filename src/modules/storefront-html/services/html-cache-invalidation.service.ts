@@ -38,8 +38,11 @@ export class HtmlCacheInvalidationService {
     this.cache.delete(buildCampaignCacheKey(tenantId, slug));
   }
 
+  /** Removes base product HTML and all variant-specific (`:sku:`) cache entries. */
   invalidateProduct(tenantId: number, slug: string): void {
-    this.cache.delete(buildProductCacheKey(tenantId, slug));
+    const baseKey = buildProductCacheKey(tenantId, slug);
+    this.cache.delete(baseKey);
+    this.cache.deleteByPrefix(`${baseKey}:sku:`);
   }
 
   invalidateTenant(tenantId: number): void {

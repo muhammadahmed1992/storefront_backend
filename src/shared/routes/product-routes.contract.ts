@@ -48,7 +48,13 @@ export function buildCanonicalProductPath(
   if (!brand || !slug || !sku) {
     return '/products';
   }
-  return `/brands/${enc(brand)}/products/${enc(slug)}/${enc(sku)}`;
+  return `/${enc(brand)}/${enc(slug)}/${enc(sku)}`;
+}
+
+/** Phase 5 canonical format — redirect-only. */
+export function isPhase5ProductPath(pathname: string): boolean {
+  const path = normalizeStorefrontPathname(pathname);
+  return /^\/brands\/[^/]+\/products\/[^/]+\/[^/]+$/.test(path);
 }
 
 /** @deprecated Use buildCanonicalProductPath. */
@@ -88,7 +94,9 @@ export function buildLegacyProductPath(slugOrId: string | number): string {
 
 export function isCanonicalProductPath(pathname: string): boolean {
   const path = normalizeStorefrontPathname(pathname);
-  return /^\/brands\/[^/]+\/products\/[^/]+\/[^/]+$/.test(path);
+  const match = path.match(/^\/([^/]+)\/([^/]+)\/([^/]+)$/);
+  if (!match) return false;
+  return !isReservedSegment(decodeRouteSegment(match[1]));
 }
 
 export interface ParsedProductRoute {
@@ -99,14 +107,29 @@ export interface ParsedProductRoute {
 export function parseProductPath(pathname: string): ParsedProductRoute | null {
   const path = normalizeStorefrontPathname(pathname);
 
-  const canonicalMatch = path.match(/^\/brands\/([^/]+)\/products\/([^/]+)\/([^/]+)$/);
+  const canonicalMatch = path.match(/^\/([^/]+)\/([^/]+)\/([^/]+)$/);
   if (canonicalMatch) {
+    const brand = decodeRouteSegment(canonicalMatch[1]);
+    if (!isReservedSegment(brand)) {
+      return {
+        view: 'product',
+        params: {
+          brand,
+          slug: decodeRouteSegment(canonicalMatch[2]),
+          sku: decodeRouteSegment(canonicalMatch[3]),
+        },
+      };
+    }
+  }
+
+  const phase5Match = path.match(/^\/brands\/([^/]+)\/products\/([^/]+)\/([^/]+)$/);
+  if (phase5Match) {
     return {
       view: 'product',
       params: {
-        brand: decodeRouteSegment(canonicalMatch[1]),
-        slug: decodeRouteSegment(canonicalMatch[2]),
-        sku: decodeRouteSegment(canonicalMatch[3]),
+        brand: decodeRouteSegment(phase5Match[1]),
+        slug: decodeRouteSegment(phase5Match[2]),
+        sku: decodeRouteSegment(phase5Match[3]),
       },
     };
   }
@@ -140,6 +163,7 @@ export function parseProductPath(pathname: string): ParsedProductRoute | null {
 export function isCacheableProductPath(pathname: string): boolean {
   const path = normalizeStorefrontPathname(pathname);
   if (isCanonicalProductPath(path)) return true;
+  if (isPhase5ProductPath(path)) return true;
   if (/^\/product\/.+$/.test(path)) return true;
 
   const legacyCategoryMatch = path.match(/^\/([^/]+)\/([^/]+)$/);
@@ -154,6 +178,7 @@ export function isCacheableProductPath(pathname: string): boolean {
 export function isLegacyProductPath(pathname: string): boolean {
   const path = normalizeStorefrontPathname(pathname);
   if (isCanonicalProductPath(path)) return false;
+  if (isPhase5ProductPath(path)) return true;
   return parseProductPath(path) != null;
 }
 

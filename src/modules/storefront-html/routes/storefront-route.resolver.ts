@@ -86,21 +86,6 @@ export function resolveStorefrontRoute(
     return cacheableRoute(path, StorefrontPageType.CAMPAIGN, { slug });
   }
 
-  const brandMatch = path.match(/^\/brands\/([^/]+)$/);
-  if (brandMatch) {
-    const slug = decodeRouteSegment(brandMatch[1]);
-    return cacheableRoute(path, StorefrontPageType.BRAND, { slug });
-  }
-
-  const categoryMatch = path.match(/^\/categories\/([^/]+)$/);
-  if (categoryMatch) {
-    const slug = decodeRouteSegment(categoryMatch[1]);
-    if (RESERVED_SEGMENTS.has(slug)) {
-      return nonCacheableRoute(path);
-    }
-    return cacheableRoute(path, StorefrontPageType.CATEGORY, { slug });
-  }
-
   const parsedProduct = parseProductPath(path);
   if (parsedProduct) {
     const { params } = parsedProduct;
@@ -127,6 +112,21 @@ export function resolveStorefrontRoute(
       productSlug: params.slug,
       sku: legacySku,
     });
+  }
+
+  const brandMatch = path.match(/^\/brands\/([^/]+)$/);
+  if (brandMatch) {
+    const slug = decodeRouteSegment(brandMatch[1]);
+    return cacheableRoute(path, StorefrontPageType.BRAND, { slug });
+  }
+
+  const categoryMatch = path.match(/^\/categories\/([^/]+)$/);
+  if (categoryMatch) {
+    const slug = decodeRouteSegment(categoryMatch[1]);
+    if (RESERVED_SEGMENTS.has(slug)) {
+      return nonCacheableRoute(path);
+    }
+    return cacheableRoute(path, StorefrontPageType.CATEGORY, { slug });
   }
 
   return nonCacheableRoute(path);

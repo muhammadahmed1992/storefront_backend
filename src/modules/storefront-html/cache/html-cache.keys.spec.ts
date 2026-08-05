@@ -34,7 +34,7 @@ describe('html-cache.keys', () => {
 
     expect(
       buildHtmlCacheKey(3, {
-        pathname: '/brands/apple/products/iphone-16-pro/SKU-001',
+        pathname: '/apple/iphone-16-pro/SKU-001',
         pageType: StorefrontPageType.PRODUCT,
         params: {
           brandSlug: 'apple',

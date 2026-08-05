@@ -29,7 +29,7 @@ describe('canonical product href builders', () => {
       brand_slug: 'apple',
       variants: [{ id: 1, sku: 'IPHONE-16-PRO--T19V28', isActive: true, stockQuantity: 5 }],
     });
-    expect(href).toBe('/brands/apple/products/iphone-16-pro/IPHONE-16-PRO--T19V28');
+    expect(href).toBe('/apple/iphone-16-pro/IPHONE-16-PRO--T19V28');
   });
 
   it('falls back to slugified brand name when DB slug is missing', () => {

@@ -2,7 +2,9 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { ProductsService } from '@Modules/products/products.service';
 import {
   buildCanonicalProductPath,
+  decodeRouteSegment,
   isCanonicalProductPath,
+  isPhase5ProductPath,
   normalizeStorefrontPathname,
   parseProductPath,
 } from '../../../shared/routes/product-routes.contract';
@@ -29,6 +31,17 @@ export class ProductCanonicalRedirectService {
     const path = normalizeStorefrontPathname(pathname);
     if (isCanonicalProductPath(path)) {
       return null;
+    }
+
+    if (isPhase5ProductPath(path)) {
+      const phase5Match = path.match(/^\/brands\/([^/]+)\/products\/([^/]+)\/([^/]+)$/);
+      if (phase5Match) {
+        return buildCanonicalProductPath(
+          decodeRouteSegment(phase5Match[1]),
+          decodeRouteSegment(phase5Match[2]),
+          decodeRouteSegment(phase5Match[3]),
+        );
+      }
     }
 
     const parsed = parseProductPath(path);

@@ -1,0 +1,29 @@
+{
+  "reservedSegments": [
+    "products",
+    "brands",
+    "categories",
+    "campaigns",
+    "cart",
+    "checkout",
+    "confirmation",
+    "login",
+    "signup",
+    "verify-email",
+    "saved",
+    "admin",
+    "product"
+  ],
+  "queryParams": {
+    "sku": "sku"
+  },
+  "pathPatterns": {
+    "legacyProduct": "^/product/(.+)$",
+    "legacyCategoryProduct": "^/([^/]+)/([^/]+)$",
+    "canonicalProduct": "^/([^/]+)/([^/]+)/([^/]+)$",
+    "phase5Product": "^/brands/([^/]+)/products/([^/]+)/([^/]+)$"
+  },
+  "views": {
+    "product": "product"
+  }
+}

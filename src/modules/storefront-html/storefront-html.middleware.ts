@@ -14,7 +14,7 @@ import { sendStorefrontHtmlResponse } from './utils/storefront-html-delivery.uti
 
 const ASSET_PATH_RE = /\.(json|js|mjs|cjs|css|png|jpe?g|gif|webp|svg|ico|woff2?|map|pdf|txt)$/i;
 
-const SKIP_PREFIXES = ['/api', '/health', '/docs', '/uploads', '/system', '/tenant-test'];
+const SKIP_PREFIXES = ['/api', '/health', '/docs', '/uploads', '/system', '/tenant-test', '/dev'];
 
 function tenantStoreFromRequest(req: Request) {
   const tenant = (req as Request & { tenant?: Record<string, unknown> }).tenant;

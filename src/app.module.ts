@@ -24,6 +24,7 @@ import { CommonModule } from './common/common.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { MailModule } from './modules/mail/mail.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { DevModule } from './modules/dev/dev.module';
 import { validate } from './config/env.validation';
 import { buildLoggerParams } from './config/logging.config';
 
@@ -66,6 +67,7 @@ import { buildLoggerParams } from './config/logging.config';
     WishlistModule,
     MailModule,
     NotificationsModule,
+    DevModule,
   ],
   controllers: [AppController],
   providers: [AppService],

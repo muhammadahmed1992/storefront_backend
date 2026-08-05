@@ -1,4 +1,4 @@
-import contract from '../../../../storefront_shared/routes/storefront-routes.contract.json';
+import contract from './storefront-routes.contract.json';
 
 export function normalizeStorefrontPathname(pathname: string): string {
   let path = pathname || '/';

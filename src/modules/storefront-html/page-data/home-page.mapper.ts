@@ -11,7 +11,7 @@ import {
   HomeFeaturedCategoryCard,
   HomeFeaturedProductCard,
 } from './home-page-data.types';
-import { pickDefaultVariant } from './storefront-product.mapper.util';
+import { pickDefaultVariant, resolveCategorySlug } from './storefront-product.mapper.util';
 
 function resolveImageUrl(
   value: string | null | undefined,
@@ -48,9 +48,7 @@ export function mapHomeFeaturedProduct(
     ? computeFinalPrice(referencePrice, discountPercent || null, { discountsEnabled })
     : price;
   const hasDiscount = showMrp && referencePrice > 0 && finalPrice > 0 && finalPrice < referencePrice;
-  const categorySlug = slugifySegment(
-    String(product.categoryName ?? product.category_name ?? ''),
-  );
+  const categorySlug = resolveCategorySlug(product);
   const productSlug = String(product.slug ?? product.id ?? '');
 
   return {

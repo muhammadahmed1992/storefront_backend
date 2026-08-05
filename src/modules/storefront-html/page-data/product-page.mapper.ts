@@ -233,13 +233,7 @@ export function resolveBrandSlug(product: Record<string, unknown>): string {
   return slugifySegment(String(product.brandName ?? product.brand_name ?? ''));
 }
 
-export function resolveCategorySlug(
-  product: Record<string, unknown>,
-  fallback?: string,
-): string {
-  if (fallback) return fallback;
-  return slugifySegment(String(product.categoryName ?? product.category_name ?? ''));
-}
+export { resolveCategorySlug } from './storefront-product.mapper.util';
 
 export function mapProductCampaignDiscountLabel(
   campaign: Record<string, unknown>,

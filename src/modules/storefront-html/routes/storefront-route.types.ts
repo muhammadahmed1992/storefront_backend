@@ -4,8 +4,10 @@ export interface StorefrontRouteParams {
   slug?: string;
   categorySlug?: string;
   productSlug?: string;
+  brandSlug?: string;
+  variantSku?: string;
   legacyId?: string;
-  /** Selected variant SKU from ?sku= query (variant-aware SSR cache). */
+  /** @deprecated Legacy query SKU — canonical URLs embed SKU in the path. */
   sku?: string;
 }
 

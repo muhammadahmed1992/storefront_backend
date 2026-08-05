@@ -34,10 +34,16 @@ export function buildCampaignCacheKey(tenantId: number, slug: string): string {
   return `${buildTenantScopedPrefix(tenantId)}:campaign:${normalizeSlug(slug)}`;
 }
 
-export function buildProductCacheKey(tenantId: number, slug: string, sku?: string): string {
-  const base = `${buildTenantScopedPrefix(tenantId)}:product:${normalizeSlug(slug)}`;
-  const normalizedSku = String(sku || '').trim().toLowerCase();
-  return normalizedSku ? `${base}:sku:${normalizeSlug(normalizedSku)}` : base;
+export function buildProductCacheKey(
+  tenantId: number,
+  brandSlug: string,
+  productSlug: string,
+  variantSku: string,
+): string {
+  const brand = normalizeSlug(brandSlug);
+  const slug = normalizeSlug(productSlug);
+  const sku = normalizeSlug(variantSku);
+  return `${buildTenantScopedPrefix(tenantId)}:product:${brand}:${slug}:sku:${sku}`;
 }
 
 export function buildHtmlCacheKey(
@@ -66,9 +72,19 @@ export function buildHtmlCacheKey(
         ? buildCampaignCacheKey(tenantId, route.params.slug)
         : null;
     case StorefrontPageType.PRODUCT:
-      return route.params.slug
-        ? buildProductCacheKey(tenantId, route.params.slug, route.params.sku)
-        : null;
+      if (
+        route.params.brandSlug
+        && route.params.productSlug
+        && route.params.variantSku
+      ) {
+        return buildProductCacheKey(
+          tenantId,
+          route.params.brandSlug,
+          route.params.productSlug,
+          route.params.variantSku,
+        );
+      }
+      return null;
     default:
       return null;
   }

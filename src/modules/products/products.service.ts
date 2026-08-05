@@ -88,8 +88,11 @@ export class ProductsService {
     );
   }
 
-  private invalidateProductDetailHtmlCache(slug: string | null | undefined): void {
-    invalidateProductHtmlCache(this.htmlCacheInvalidation, this.tenantId, slug);
+  private invalidateProductDetailHtmlCache(
+    slug: string | null | undefined,
+    brandSlug?: string | null,
+  ): void {
+    invalidateProductHtmlCache(this.htmlCacheInvalidation, this.tenantId, slug, brandSlug);
   }
 
   private invalidateProductCampaignHtmlCache(

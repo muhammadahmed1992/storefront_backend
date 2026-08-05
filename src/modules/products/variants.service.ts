@@ -59,7 +59,7 @@ export class VariantsService {
     );
 
     const row = await this.variantsRepo.create(productId, core.slug, dto, resolved);
-    this.invalidateProductDetailHtmlCache(core.slug);
+    this.invalidateProductDetailHtmlCache(core.slug, core.brand_slug);
     return this.findOne(productId, row.id);
   }
 
@@ -124,7 +124,7 @@ export class VariantsService {
       throw new NotFoundException(`Variant ${variantId} not found`);
     }
 
-    this.invalidateProductDetailHtmlCache(core.slug);
+    this.invalidateProductDetailHtmlCache(core.slug, core.brand_slug);
     return this.findOne(productId, variantId);
   }
 
@@ -136,14 +136,17 @@ export class VariantsService {
       throw new NotFoundException(`Variant ${variantId} not found`);
     }
     if (core?.slug) {
-      this.invalidateProductDetailHtmlCache(core.slug);
+      this.invalidateProductDetailHtmlCache(core.slug, core.brand_slug);
     }
     return { id: variantId, deleted: true };
   }
 
-  private invalidateProductDetailHtmlCache(slug: string | null | undefined): void {
+  private invalidateProductDetailHtmlCache(
+    slug: string | null | undefined,
+    brandSlug?: string | null,
+  ): void {
     const tenantId = tenantLocalStorage.getStore()?.id;
-    invalidateProductHtmlCache(this.htmlCacheInvalidation, tenantId, slug);
+    invalidateProductHtmlCache(this.htmlCacheInvalidation, tenantId, slug, brandSlug);
   }
 
   private async ensureProduct(productId: number) {

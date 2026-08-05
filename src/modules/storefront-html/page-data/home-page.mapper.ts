@@ -3,7 +3,7 @@ import { formatStorefrontMoney } from '../utils/storefront-money.util';
 import {
   categoryListingPath,
   campaignDetailPath,
-  productDetailPath,
+  buildCanonicalProductPath,
   slugifySegment,
 } from '../utils/storefront-path.util';
 import {
@@ -11,7 +11,11 @@ import {
   HomeFeaturedCategoryCard,
   HomeFeaturedProductCard,
 } from './home-page-data.types';
-import { pickDefaultVariant, resolveCategorySlug } from './storefront-product.mapper.util';
+import {
+  pickDefaultVariant,
+  resolveBrandSlug,
+  resolveVariantSku,
+} from './storefront-product.mapper.util';
 
 function resolveImageUrl(
   value: string | null | undefined,
@@ -48,13 +52,16 @@ export function mapHomeFeaturedProduct(
     ? computeFinalPrice(referencePrice, discountPercent || null, { discountsEnabled })
     : price;
   const hasDiscount = showMrp && referencePrice > 0 && finalPrice > 0 && finalPrice < referencePrice;
-  const categorySlug = resolveCategorySlug(product);
+  const brandSlug = resolveBrandSlug(product);
   const productSlug = String(product.slug ?? product.id ?? '');
+  const variantSku = resolveVariantSku(product, variant);
 
   return {
     id: Number(product.id),
     name: String(product.name ?? ''),
-    href: productDetailPath(categorySlug, productSlug),
+    href: brandSlug && productSlug && variantSku
+      ? buildCanonicalProductPath(brandSlug, productSlug, variantSku)
+      : '/products',
     imageUrl: resolveImageUrl(
       String(product.primaryImageUrl ?? product.primary_image_url ?? ''),
       assetsBaseUrl,

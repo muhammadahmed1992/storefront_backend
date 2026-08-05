@@ -27,6 +27,7 @@ import { ProductsPageDataLoader } from './page-data/products-page-data.loader';
 import { ProductsPageTemplate } from './templates/products-page.template';
 import { ProductsPageRenderer } from './rendering/renderers/products-page.renderer';
 import { StorefrontHtmlMiddleware } from './storefront-html.middleware';
+import { ProductCanonicalRedirectService } from './services/product-canonical-redirect.service';
 import { HomePageHtmlController } from './home-page-html.controller';
 
 @Module({
@@ -55,6 +56,7 @@ import { HomePageHtmlController } from './home-page-html.controller';
     ProductsPageDataLoader,
     ProductsPageTemplate,
     ProductsPageRenderer,
+    ProductCanonicalRedirectService,
     StorefrontHtmlMiddleware,
   ],
   exports: [

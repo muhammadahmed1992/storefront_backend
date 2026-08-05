@@ -22,14 +22,20 @@ import { renderStorefrontDocument } from './storefront-shell.helpers';
 @Injectable()
 export class ProductPageTemplate {
   render(data: ProductPageData): string {
-    const { seo, assetsBaseUrl, apiBaseUrl, bootstrap, productSlug } = data;
+    const { seo, assetsBaseUrl, apiBaseUrl, bootstrap, productSlug, brandSlug } = data;
+    const variantSku = bootstrap.listingContext?.sku || '';
 
     return renderStorefrontDocument({
       seo,
       assetsBaseUrl,
       apiBaseUrl,
       bootstrap,
-      outletAttributes: `data-storefront-ssr="product" data-product-slug="${escapeHtml(productSlug)}"`,
+      outletAttributes: [
+        'data-storefront-ssr="product"',
+        `data-product-slug="${escapeHtml(productSlug)}"`,
+        `data-brand-slug="${escapeHtml(brandSlug)}"`,
+        `data-variant-sku="${escapeHtml(variantSku)}"`,
+      ].join(' '),
       outletContent: this.renderOutlet(data),
     });
   }

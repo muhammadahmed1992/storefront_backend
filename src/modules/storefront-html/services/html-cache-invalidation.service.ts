@@ -4,7 +4,6 @@ import {
   buildCampaignCacheKey,
   buildCategoryCacheKey,
   buildHomeCacheKey,
-  buildProductCacheKey,
   buildProductsListingCacheKey,
   buildTenantScopedPrefix,
 } from '../cache/html-cache.keys';
@@ -38,11 +37,25 @@ export class HtmlCacheInvalidationService {
     this.cache.delete(buildCampaignCacheKey(tenantId, slug));
   }
 
-  /** Removes base product HTML and all variant-specific (`:sku:`) cache entries. */
-  invalidateProduct(tenantId: number, slug: string): void {
-    const baseKey = buildProductCacheKey(tenantId, slug);
-    this.cache.delete(baseKey);
-    this.cache.deleteByPrefix(`${baseKey}:sku:`);
+  /** Removes all variant-specific cache entries for a canonical product. */
+  invalidateProduct(
+    tenantId: number,
+    productSlug: string,
+    brandSlug?: string,
+  ): void {
+    const slug = String(productSlug || '').trim().toLowerCase();
+    if (!slug) return;
+
+    if (brandSlug) {
+      const brand = String(brandSlug).trim().toLowerCase();
+      this.cache.deleteByPrefix(`${buildTenantScopedPrefix(tenantId)}:product:${brand}:${slug}:`);
+      return;
+    }
+
+    // Legacy key cleanup during migration.
+    const legacyBase = `${buildTenantScopedPrefix(tenantId)}:product:${slug}`;
+    this.cache.delete(legacyBase);
+    this.cache.deleteByPrefix(`${legacyBase}:sku:`);
   }
 
   invalidateTenant(tenantId: number): void {

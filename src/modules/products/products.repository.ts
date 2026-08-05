@@ -213,6 +213,7 @@ export class ProductsRepository extends BaseRepository {
         'c.slug as category_slug',
         'p.brand_id',
         'b.name as brand_name',
+        'b.slug as brand_slug',
         'p.is_active',
         'p.deleted_at',
         'p.show_mrp',
@@ -308,6 +309,7 @@ export class ProductsRepository extends BaseRepository {
         'c.slug as category_slug',
         'p.brand_id',
         'b.name as brand_name',
+        'b.slug as brand_slug',
         'p.is_active',
         'p.deleted_at',
         'p.show_mrp',
@@ -369,6 +371,7 @@ export class ProductsRepository extends BaseRepository {
         'c.slug as category_slug',
         'p.brand_id',
         'b.name as brand_name',
+        'b.slug as brand_slug',
         'p.is_active',
         'p.deleted_at',
         'p.show_mrp',
@@ -463,13 +466,18 @@ export class ProductsRepository extends BaseRepository {
   async getSlugAndName(productId: number) {
     const row = await applyNotDeleted(
       this.db
-        .selectFrom('products')
-        .select(['slug', 'name'])
-        .where('id', '=', productId)
-        .where('tenant_id', '=', this.tenantId),
+        .selectFrom('products as p')
+        .leftJoin('brands as b', 'b.id', 'p.brand_id')
+        .select(['p.slug', 'p.name', 'b.slug as brand_slug'])
+        .where('p.id', '=', productId)
+        .where('p.tenant_id', '=', this.tenantId),
     ).executeTakeFirst();
     if (!row) return null;
-    return { slug: row.slug ?? generateSlug(row.name), name: row.name };
+    return {
+      slug: row.slug ?? generateSlug(row.name),
+      name: row.name,
+      brand_slug: row.brand_slug ?? null,
+    };
   }
 
   // ==================== PRIVATE ====================

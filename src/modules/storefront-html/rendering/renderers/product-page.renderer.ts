@@ -17,7 +17,25 @@ export class ProductPageRenderer implements StorefrontPageRenderer {
   ) {}
 
   async render(context: StorefrontRenderContext): Promise<string> {
-    const { slug, legacyId, categorySlug, sku } = context.route.params;
+    const {
+      brandSlug,
+      productSlug,
+      variantSku,
+      slug,
+      legacyId,
+      categorySlug,
+      sku,
+    } = context.route.params;
+
+    if (brandSlug && productSlug && variantSku) {
+      const pageData = await this.loader.load(
+        context.tenantId,
+        context.tenantDomain,
+        { brandSlug, productSlug, variantSku },
+      );
+      return this.template.render(pageData);
+    }
+
     if (!slug && !legacyId) {
       throw new Error('Product slug or legacy id is required for product page rendering');
     }

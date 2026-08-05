@@ -3,7 +3,6 @@ import { formatStorefrontMoney } from '../utils/storefront-money.util';
 import { mapBrandListingProduct } from './brand-page.mapper';
 import { RelatedProductCard } from './product-page-data.types';
 import { campaignDiscountLabel, sortStorefrontCampaigns } from './home-page.mapper';
-import { slugifySegment } from '../utils/storefront-path.util';
 import { pickDefaultVariant } from './storefront-product.mapper.util';
 
 export { pickDefaultVariant };
@@ -227,13 +226,7 @@ export function mapRelatedProductCard(
   );
 }
 
-export function resolveBrandSlug(product: Record<string, unknown>): string {
-  const explicit = product.brandSlug ?? product.brand_slug;
-  if (explicit) return String(explicit);
-  return slugifySegment(String(product.brandName ?? product.brand_name ?? ''));
-}
-
-export { resolveCategorySlug } from './storefront-product.mapper.util';
+export { resolveBrandSlug, resolveCategorySlug } from './storefront-product.mapper.util';
 
 export function mapProductCampaignDiscountLabel(
   campaign: Record<string, unknown>,

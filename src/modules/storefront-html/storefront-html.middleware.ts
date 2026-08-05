@@ -8,6 +8,7 @@ import { Request, Response, NextFunction } from 'express';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
 import { isStorefrontHtmlRoute } from './routes/storefront-route.resolver';
 import { StorefrontHtmlService } from './storefront-html.service';
+import { ProductCanonicalRedirectService } from './services/product-canonical-redirect.service';
 import { STOREFRONT_HTML_ENABLED_ENV } from './constants/storefront-html.constants';
 import { sendStorefrontHtmlResponse } from './utils/storefront-html-delivery.util';
 
@@ -37,6 +38,7 @@ export class StorefrontHtmlMiddleware implements NestMiddleware {
 
   constructor(
     private readonly storefrontHtml: StorefrontHtmlService,
+    private readonly productRedirect: ProductCanonicalRedirectService,
     configService: ConfigService,
   ) {
     this.enabled = configService.get<string>(STOREFRONT_HTML_ENABLED_ENV, 'false') === 'true';
@@ -48,7 +50,6 @@ export class StorefrontHtmlMiddleware implements NestMiddleware {
     }
 
     const pathname = (req.path || '/').split('?')[0] || '/';
-    const skuParam = typeof req.query?.sku === 'string' ? req.query.sku : undefined;
     if (SKIP_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
       return next();
     }
@@ -66,11 +67,20 @@ export class StorefrontHtmlMiddleware implements NestMiddleware {
 
     try {
       await tenantLocalStorage.run(tenantStore, async () => {
+        const redirectTarget = await this.productRedirect.resolveRedirect(
+          pathname,
+          typeof req.query?.sku === 'string' ? { sku: req.query.sku } : {},
+        );
+        if (redirectTarget) {
+          res.redirect(301, redirectTarget);
+          return;
+        }
+
         const result = await this.storefrontHtml.getOrRender(
           pathname,
           tenantStore.id,
           tenantStore.domainIdentifier,
-          skuParam ? { sku: skuParam } : {},
+          {},
         );
 
         sendStorefrontHtmlResponse(res, result);

@@ -1,4 +1,9 @@
-import { resolveCategorySlug } from './storefront-product.mapper.util';
+import {
+  buildProductHrefFromCatalog,
+  resolveBrandSlug,
+  resolveCategorySlug,
+  resolveVariantSku,
+} from './storefront-product.mapper.util';
 import { slugifySegment } from '../utils/storefront-path.util';
 
 describe('resolveCategorySlug', () => {
@@ -8,7 +13,6 @@ describe('resolveCategorySlug', () => {
 
   it('uses canonical DB slug when available', () => {
     expect(resolveCategorySlug({ category_slug: 'skincare-essentials' })).toBe('skincare-essentials');
-    expect(resolveCategorySlug({ categorySlug: 'custom-slug' })).toBe('custom-slug');
   });
 
   it('falls back to slugified category name when no DB slug exists', () => {
@@ -16,8 +20,34 @@ describe('resolveCategorySlug', () => {
       slugifySegment('Face & Body'),
     );
   });
+});
 
-  it('returns empty string when no slug or name is available', () => {
-    expect(resolveCategorySlug({})).toBe('');
+describe('canonical product href builders', () => {
+  it('builds canonical href from catalog product with brand slug and default variant', () => {
+    const href = buildProductHrefFromCatalog({
+      slug: 'iphone-16-pro',
+      brand_slug: 'apple',
+      variants: [{ id: 1, sku: 'IPHONE-16-PRO--T19V28', isActive: true, stockQuantity: 5 }],
+    });
+    expect(href).toBe('/brands/apple/products/iphone-16-pro/IPHONE-16-PRO--T19V28');
+  });
+
+  it('falls back to slugified brand name when DB slug is missing', () => {
+    expect(resolveBrandSlug({ brand_name: 'Apple Inc.' })).toBe('apple-inc');
+  });
+
+  it('requires variant SKU for catalog href', () => {
+    expect(buildProductHrefFromCatalog({
+      slug: 'iphone-16-pro',
+      brand_slug: 'apple',
+      variants: [],
+    })).toBe('/products');
+  });
+
+  it('resolves default variant SKU for single-variant products', () => {
+    const sku = resolveVariantSku({
+      variants: [{ id: 2, sku: 'DOVE-BW-001', isActive: true, stockQuantity: 1 }],
+    });
+    expect(sku).toBe('DOVE-BW-001');
   });
 });

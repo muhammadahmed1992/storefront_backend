@@ -3,6 +3,8 @@ import { RESERVED_SEGMENTS } from './reserved-segments';
 import { ResolvedStorefrontRoute } from './storefront-route.types';
 import {
   decodeRouteSegment,
+  isCanonicalProductPath,
+  isLegacyProductPath,
   normalizeStorefrontPathname,
   parseProductPath,
 } from '../../../shared/routes/product-routes.contract';
@@ -50,7 +52,7 @@ export function resolveStorefrontRoute(
   query: Record<string, string | undefined> = {},
 ): ResolvedStorefrontRoute {
   const path = normalizeStorefrontPathname(pathname);
-  const sku = query.sku?.trim() || undefined;
+  const legacySku = query.sku?.trim() || undefined;
 
   if (
     path === '/cart'
@@ -102,17 +104,28 @@ export function resolveStorefrontRoute(
   const parsedProduct = parseProductPath(path);
   if (parsedProduct) {
     const { params } = parsedProduct;
+
+    if (params.brand && params.slug && params.sku) {
+      return cacheableRoute(path, StorefrontPageType.PRODUCT, {
+        brandSlug: params.brand,
+        productSlug: params.slug,
+        variantSku: params.sku,
+        slug: params.slug,
+      });
+    }
+
     if (params.id) {
       return cacheableRoute(path, StorefrontPageType.PRODUCT, {
         legacyId: params.id,
-        sku,
+        sku: legacySku,
       });
     }
+
     return cacheableRoute(path, StorefrontPageType.PRODUCT, {
       slug: params.slug,
       categorySlug: params.category,
       productSlug: params.slug,
-      sku,
+      sku: legacySku,
     });
   }
 
@@ -122,4 +135,14 @@ export function resolveStorefrontRoute(
 export function isStorefrontHtmlRoute(pathname: string): boolean {
   const route = resolveStorefrontRoute(pathname);
   return route.cacheable;
+}
+
+export function isLegacyProductRoute(pathname: string): boolean {
+  const path = normalizeStorefrontPathname(pathname);
+  return isLegacyProductPath(path);
+}
+
+export function isCanonicalProductRoute(pathname: string): boolean {
+  const path = normalizeStorefrontPathname(pathname);
+  return isCanonicalProductPath(path);
 }

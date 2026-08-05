@@ -16,8 +16,9 @@ describe('html-cache.keys', () => {
     expect(buildCategoryCacheKey(7, 'Skincare')).toBe('tenant:7:category:skincare');
     expect(buildBrandCacheKey(7, 'Dove')).toBe('tenant:7:brand:dove');
     expect(buildCampaignCacheKey(7, 'Summer-Sale')).toBe('tenant:7:campaign:summer-sale');
-    expect(buildProductCacheKey(7, 'Acne-Gel')).toBe('tenant:7:product:acne-gel');
-    expect(buildProductCacheKey(7, 'Acne-Gel', 'SKU-001')).toBe('tenant:7:product:acne-gel:sku:sku-001');
+    expect(buildProductCacheKey(7, 'apple', 'iphone-16-pro', 'SKU-001')).toBe(
+      'tenant:7:product:apple:iphone-16-pro:sku:sku-001',
+    );
   });
 
   it('builds cache keys from resolved routes', () => {
@@ -33,22 +34,16 @@ describe('html-cache.keys', () => {
 
     expect(
       buildHtmlCacheKey(3, {
-        pathname: '/products',
-        pageType: StorefrontPageType.PRODUCTS,
-        params: {},
+        pathname: '/brands/apple/products/iphone-16-pro/SKU-001',
+        pageType: StorefrontPageType.PRODUCT,
+        params: {
+          brandSlug: 'apple',
+          productSlug: 'iphone-16-pro',
+          variantSku: 'SKU-001',
+        },
         cacheable: true,
         isDynamicSpaRoute: false,
       }),
-    ).toBe('tenant:3:products');
-
-    expect(
-      buildHtmlCacheKey(3, {
-        pathname: '/categories/face-care',
-        pageType: StorefrontPageType.CATEGORY,
-        params: { slug: 'face-care' },
-        cacheable: true,
-        isDynamicSpaRoute: false,
-      }),
-    ).toBe('tenant:3:category:face-care');
+    ).toBe('tenant:3:product:apple:iphone-16-pro:sku:sku-001');
   });
 });

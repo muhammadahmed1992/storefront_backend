@@ -1,7 +1,6 @@
 export {
-  buildProductDetailPath as productDetailPath,
+  buildCanonicalProductPath,
   buildLegacyProductPath,
-  buildProductDetailPath,
 } from '../../../shared/routes/product-routes.contract';
 
 export function slugifySegment(value: string): string {

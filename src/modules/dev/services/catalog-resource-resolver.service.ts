@@ -1,4 +1,4 @@
-import { Injectable, Inject, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, Inject, Logger } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { DATABASE_CONNECTION } from '@DataAccess/database.constants';
 import { DB } from '@DataAccess/database.types';
@@ -21,13 +21,13 @@ interface ResolvedCatalogResources {
   seoMetaDescriptionTypeId: number;
   seoKeywordsTypeId: number;
   seoCanonicalPathTypeId: number;
+  ingredientsAttributeTypeId: number;
 }
 
 @Injectable()
 export class CatalogResourceResolver {
   private readonly logger = new Logger(CatalogResourceResolver.name);
   private readonly categoryCache = new Map<string, number>();
-  private readonly ingredientCache = new Map<string, number>();
   private attributeCache: Omit<
     ResolvedCatalogResources,
     'brandId' | 'brandSlug' | 'brandName' | 'categoryId'
@@ -221,6 +221,15 @@ export class CatalogResourceResolver {
       creates_variants: false,
     });
 
+    const ingredientsAttributeTypeId = await this.ensureAttributeType({
+      name: 'Ingredients',
+      display_name: 'Ingredients',
+      data_type: 'textarea',
+      creates_variants: false,
+      is_searchable: true,
+      is_filterable: false,
+    });
+
     this.attributeCache = {
       sizeAttributeTypeId,
       tagsAttributeTypeId,
@@ -228,47 +237,10 @@ export class CatalogResourceResolver {
       seoMetaDescriptionTypeId,
       seoKeywordsTypeId,
       seoCanonicalPathTypeId,
+      ingredientsAttributeTypeId,
     };
 
     return this.attributeCache;
-  }
-
-  async getOrCreateIngredient(name: string): Promise<number> {
-    const normalized = name.trim();
-    if (!normalized) {
-      throw new NotFoundException('Ingredient name is required');
-    }
-
-    const cached = this.ingredientCache.get(normalized.toLowerCase());
-    if (cached) return cached;
-
-    const slug = generateSlug(normalized);
-    const existing = await this.db
-      .selectFrom('ingredients')
-      .select('id')
-      .where('tenant_id', '=', this.tenantId)
-      .where('slug', '=', slug)
-      .executeTakeFirst();
-
-    if (existing?.id) {
-      this.ingredientCache.set(normalized.toLowerCase(), existing.id);
-      return existing.id;
-    }
-
-    const row = await this.db
-      .insertInto('ingredients')
-      .values({
-        tenant_id: this.tenantId,
-        name: normalized,
-        slug,
-        description: null,
-        concentration_type: null,
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow();
-
-    this.ingredientCache.set(normalized.toLowerCase(), row.id);
-    return row.id;
   }
 
   async productSlugExists(slug: string): Promise<boolean> {

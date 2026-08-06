@@ -38,4 +38,4 @@ Admin save uses **nested** `POST` / `PUT` with full `variants[]` (not separate v
 
 ## Transactions
 
-Create/update run in a single DB transaction: product → attributes → images → ingredients → variant sync.
+Create/update run in a single DB transaction: product → attributes → images → variant sync.

@@ -29,3 +29,26 @@ export class GenerateProductsResponseDto {
   @ApiProperty({ example: 112 })
   variantsCreated: number;
 }
+
+export class ClearGeneratedProductsDto {
+  @ApiPropertyOptional({
+    example: 35,
+    description:
+      'Brand ID whose generated catalog products should be removed. Defaults to the catalog brand (Pharmaceris).',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  vendorId?: number;
+}
+
+export class ClearGeneratedProductsResponseDto {
+  @ApiProperty({ example: 35 })
+  brandId: number;
+
+  @ApiProperty({ example: 'Pharmaceris' })
+  brandName: string;
+
+  @ApiProperty({ example: 50 })
+  deleted: number;
+}

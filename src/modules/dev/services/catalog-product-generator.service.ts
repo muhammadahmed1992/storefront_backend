@@ -8,9 +8,9 @@ import { ProductsService } from '@Modules/products/products.service';
 import { CreateProductDto } from '@Modules/products/dto/create-product.dto';
 import { ProductAttributeDto } from '@Modules/products/dto/product-attribute.dto';
 import { ProductImageDto } from '@Modules/products/dto/product-image.dto';
-import { ProductIngredientDto } from '@Modules/products/dto/product-ingredient.dto';
 import { CreateVariantDto } from '@Modules/products/dto/create-variant.dto';
 import { VariantAttributeDto } from '@Modules/products/dto/variant-attribute.dto';
+import { formatIngredientsAttributeValue } from '@Modules/products/utils/ingredients-attribute.util';
 import { generateSlug } from '@Modules/products/utils/slug.util';
 import { CatalogParserService } from '../catalog/catalog-parser.service';
 import { CatalogProduct, GenerateProductsResult } from '../catalog/catalog-product.types';
@@ -109,6 +109,78 @@ export class CatalogProductGeneratorService {
     };
   }
 
+  async clearGenerated(vendorId: number | undefined): Promise<{
+    brandId: number;
+    brandName: string;
+    deleted: number;
+  }> {
+    const catalog = await this.catalogParser.loadDefaultCatalog();
+    const catalogBrandName = catalog[0]?.brandName ?? 'Pharmaceris';
+    const brand = await this.resourceResolver.resolveBrand(vendorId, catalogBrandName);
+
+    const productRows = await this.db
+      .selectFrom('products')
+      .select('id')
+      .where('tenant_id', '=', this.tenantId)
+      .where('brand_id', '=', brand.brandId)
+      .execute();
+
+    const productIds = productRows.map((row) => row.id);
+    if (!productIds.length) {
+      this.logger.log(
+        `No generated products to remove for brand ${brand.brandName} (${brand.brandId})`,
+      );
+      return { brandId: brand.brandId, brandName: brand.brandName, deleted: 0 };
+    }
+
+    const variantRows = await this.db
+      .selectFrom('product_variants')
+      .select('id')
+      .where('tenant_id', '=', this.tenantId)
+      .where('product_id', 'in', productIds)
+      .execute();
+    const variantIds = variantRows.map((row) => row.id);
+
+    await this.db.transaction().execute(async (trx) => {
+      if (variantIds.length) {
+        await trx
+          .deleteFrom('campaign_targets')
+          .where('tenant_id', '=', this.tenantId)
+          .where('target_type', '=', 'variant')
+          .where('target_id', 'in', variantIds)
+          .execute();
+      }
+
+      await trx
+        .deleteFrom('campaign_targets')
+        .where('tenant_id', '=', this.tenantId)
+        .where('target_type', '=', 'product')
+        .where('target_id', 'in', productIds)
+        .execute();
+
+      await trx
+        .deleteFrom('order_items')
+        .where('product_id', 'in', productIds)
+        .execute();
+
+      await trx
+        .deleteFrom('products')
+        .where('tenant_id', '=', this.tenantId)
+        .where('id', 'in', productIds)
+        .execute();
+    });
+
+    this.logger.log(
+      `Removed ${productIds.length} products for brand ${brand.brandName} (${brand.brandId})`,
+    );
+
+    return {
+      brandId: brand.brandId,
+      brandName: brand.brandName,
+      deleted: productIds.length,
+    };
+  }
+
   private async buildCreateProductDto(input: {
     definition: CatalogProduct;
     productSlug: string;
@@ -121,18 +193,7 @@ export class CatalogProductGeneratorService {
     const { definition, productSlug, categoryId, brandId, attributeTypes, seo, variantProfiles } =
       input;
 
-    const ingredients: ProductIngredientDto[] = [];
-    for (let i = 0; i < definition.ingredients.length; i++) {
-      const ingredientName = definition.ingredients[i]!;
-      const ingredientId = await this.resourceResolver.getOrCreateIngredient(ingredientName);
-      ingredients.push({
-        ingredientId,
-        concentration: ingredientName,
-        displayOrder: i + 1,
-      });
-    }
-
-    const images: ProductImageDto[] = resolveProductImages(definition.images, productSlug).map(
+    const images: ProductImageDto[] = resolveProductImages(productSlug).map(
       (imageUrl, index) => ({
         imageUrl,
         altText: definition.name,
@@ -163,6 +224,13 @@ export class CatalogProductGeneratorService {
         valueString: seo.canonicalPath,
       },
     ];
+
+    if (definition.ingredients.length) {
+      attributes.push({
+        attributeTypeId: attributeTypes.ingredientsAttributeTypeId,
+        valueText: formatIngredientsAttributeValue(definition.ingredients),
+      });
+    }
 
     const variants: CreateVariantDto[] = variantProfiles.map((profile) => {
       const variantAttributes: VariantAttributeDto[] = [
@@ -197,7 +265,6 @@ export class CatalogProductGeneratorService {
       isActive: true,
       attributes,
       images,
-      ingredients,
       variants,
     };
   }

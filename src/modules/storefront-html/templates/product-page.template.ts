@@ -99,7 +99,10 @@ ${this.renderProductContent(data)}
     const stock = variantStock(selectedVariant);
     const purchasable = isPurchasableVariant(product, selectedVariant);
     const mainImg = data.galleryUrls[0] || '';
-    const attributes = (product.attributes as Array<Record<string, unknown>>) || [];
+    const attributes = ((product.attributes as Array<Record<string, unknown>>) || []).filter((attribute) => {
+      const name = String(attribute.attributeTypeName ?? attribute.name ?? '').toLowerCase();
+      return name !== 'ingredients';
+    });
     const ingredients = (product.ingredients as Array<Record<string, unknown>>) || [];
     const campaign = data.productCampaign;
     const campaignEndsLabel = campaign ? campaignEndsInDaysLabel(campaign.validUntil ?? campaign.valid_until) : null;

@@ -5,6 +5,8 @@ import { GetTenant } from '@Decorators/context.decorator';
 import { TenantContext } from '@Common/interfaces/request-context.interface';
 import { CatalogProductGeneratorService } from './services/catalog-product-generator.service';
 import {
+  ClearGeneratedProductsDto,
+  ClearGeneratedProductsResponseDto,
   GenerateProductsDto,
   GenerateProductsResponseDto,
 } from './dto/generate-products.dto';
@@ -32,5 +34,19 @@ export class DevProductsController {
       created: result.created,
       variantsCreated: result.variantsCreated,
     };
+  }
+
+  @Post('clear')
+  @TenantAdminAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Remove all catalog-generated products for a brand (development only)',
+  })
+  @ApiResponse({ status: 200, type: ClearGeneratedProductsResponseDto })
+  async clear(
+    @Body() dto: ClearGeneratedProductsDto,
+    @GetTenant() _tenant: TenantContext,
+  ): Promise<ClearGeneratedProductsResponseDto> {
+    return this.generatorService.clearGenerated(dto.vendorId);
   }
 }

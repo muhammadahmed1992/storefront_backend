@@ -138,28 +138,6 @@ export interface CategoryBrands {
   tenant_id: number;
 }
 
-export interface EmailVerificationTokens {
-  attempt_count: Generated<number>;
-  code_hash: string;
-  created_at: Generated<Timestamp | null>;
-  expires_at: Timestamp;
-  id: Generated<number>;
-  last_sent_at: Timestamp | null;
-  resend_count: Generated<number>;
-  tenant_id: number;
-  user_id: number;
-}
-
-export interface PasswordResetTokens {
-  created_at: Generated<Timestamp | null>;
-  expires_at: Timestamp;
-  id: Generated<number>;
-  tenant_id: number;
-  token_hash: string;
-  used_at: Timestamp | null;
-  user_id: number;
-}
-
 export interface CmsBranding {
   created_at: Generated<Timestamp | null>;
   favicon_url: string | null;
@@ -223,14 +201,16 @@ export interface Currency {
   updated_at: Generated<Timestamp | null>;
 }
 
-export interface Ingredients {
-  concentration_type: string | null;
+export interface EmailVerificationTokens {
+  attempt_count: Generated<number>;
+  code_hash: string;
   created_at: Generated<Timestamp | null>;
-  description: string | null;
+  expires_at: Timestamp;
   id: Generated<number>;
-  name: string;
-  slug: string | null;
+  last_sent_at: Timestamp | null;
+  resend_count: Generated<number>;
   tenant_id: number;
+  user_id: number;
 }
 
 export interface MarketingCampaigns {
@@ -309,6 +289,16 @@ export interface OrderStatus {
   updated_at: Generated<Timestamp | null>;
 }
 
+export interface PasswordResetTokens {
+  created_at: Generated<Timestamp | null>;
+  expires_at: Timestamp;
+  id: Generated<number>;
+  tenant_id: number;
+  token_hash: string;
+  used_at: Timestamp | null;
+  user_id: number;
+}
+
 export interface PlatformFeatures {
   created_at: Generated<Timestamp>;
   description: string | null;
@@ -339,15 +329,6 @@ export interface ProductImages {
   id: Generated<number>;
   image_url: string;
   is_primary: Generated<boolean | null>;
-  product_id: number;
-}
-
-export interface ProductIngredients {
-  concentration: string | null;
-  created_at: Generated<Timestamp | null>;
-  display_order: number | null;
-  id: Generated<number>;
-  ingredient_id: number;
   product_id: number;
 }
 
@@ -512,17 +493,15 @@ export interface DB {
   cms_media: CmsMedia;
   currency: Currency;
   email_verification_tokens: EmailVerificationTokens;
-  ingredients: Ingredients;
   marketing_campaigns: MarketingCampaigns;
   oauth_providers: OauthProviders;
   order_items: OrderItems;
   order_status: OrderStatus;
   orders: Orders;
-  platform_features: PlatformFeatures;
   password_reset_tokens: PasswordResetTokens;
+  platform_features: PlatformFeatures;
   product_attributes: ProductAttributes;
   product_images: ProductImages;
-  product_ingredients: ProductIngredients;
   product_reviews: ProductReviews;
   product_variant_attribute_values: ProductVariantAttributeValues;
   product_variants: ProductVariants;

@@ -23,7 +23,6 @@ import { assertRestorable } from '@Common/utils/lifecycle-guards.util';
 import { logLifecycleAction, logTransactionFailure } from '@Common/utils/lifecycle-log.util';
 import { TenantOwnershipService } from '@Common/services/tenant-ownership.service';
 import { ProductAttributeDto } from './dto/product-attribute.dto';
-import { ProductIngredientDto } from './dto/product-ingredient.dto';
 import { HtmlCacheInvalidationService } from '@Modules/storefront-html/services/html-cache-invalidation.service';
 import { invalidateHomepageHtmlCache } from '@Common/utils/invalidate-homepage-cache.util';
 import {
@@ -124,7 +123,6 @@ export class ProductsService {
     this.validateProductDto(dto);
     await this.assertCategoryAndBrand(dto.categoryId, dto.brandId);
     await this.assertProductAttributes(dto.attributes ?? [], dto.categoryId);
-    await this.assertIngredients(dto.ingredients ?? []);
     const resolved = await this.resolveAllVariantAttributes(
       dto.variants ?? [],
       'create',
@@ -190,10 +188,6 @@ export class ProductsService {
 
     const productCategoryId = dto.categoryId ?? existing.category_id;
     const productBrandId = dto.brandId ?? existing.brand_id;
-
-    if (dto.ingredients !== undefined) {
-      await this.assertIngredients(dto.ingredients);
-    }
 
     const resolved = dto.variants
       ? await this.resolveAllVariantAttributes(
@@ -547,10 +541,5 @@ export class ProductsService {
         );
       }
     }
-  }
-
-  private async assertIngredients(ingredients: ProductIngredientDto[]) {
-    const ids = ingredients.map((i) => i.ingredientId);
-    await this.ownership.assertIngredientIds(ids);
   }
 }

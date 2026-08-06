@@ -9,7 +9,6 @@ import { buildPaginationMeta } from '@Common/query/pagination.util';
 import { CreateVariantDto } from './dto/create-variant.dto';
 import { ProductAttributeDto } from './dto/product-attribute.dto';
 import { ProductImageDto } from './dto/product-image.dto';
-import { ProductIngredientDto } from './dto/product-ingredient.dto';
 import { generateSlug } from './utils/slug.util';
 import { buildVariantSku } from './utils/variant-sku.builder';
 import { applyNotDeleted } from '@Common/utils/soft-delete';
@@ -57,7 +56,6 @@ export class ProductsRepository extends BaseRepository {
 
       await this.replaceProductAttributes(trx, productId, dto.attributes ?? []);
       await this.replaceImages(trx, productId, dto.images ?? []);
-      await this.replaceIngredients(trx, productId, dto.ingredients ?? []);
 
       for (let i = 0; i < (dto.variants ?? []).length; i++) {
         const variant = dto.variants[i];
@@ -116,11 +114,6 @@ export class ProductsRepository extends BaseRepository {
       if (dto.images !== undefined) {
         await trx.deleteFrom('product_images').where('product_id', '=', id).execute();
         await this.replaceImages(trx, id, dto.images);
-      }
-
-      if (dto.ingredients !== undefined) {
-        await trx.deleteFrom('product_ingredients').where('product_id', '=', id).execute();
-        await this.replaceIngredients(trx, id, dto.ingredients);
       }
 
       if (dto.variants !== undefined) {
@@ -265,25 +258,12 @@ export class ProductsRepository extends BaseRepository {
       .orderBy('is_primary', 'desc')
       .execute();
 
-    const ingredients = await this.db
-      .selectFrom('product_ingredients as pi')
-      .innerJoin('ingredients as i', 'i.id', 'pi.ingredient_id')
-      .select([
-        'pi.ingredient_id',
-        'i.name as ingredient_name',
-        'pi.concentration',
-        'pi.display_order',
-      ])
-      .where('pi.product_id', '=', id)
-      .execute();
-
     return {
       product,
       variants,
       extras: {
         productAttributes,
         images,
-        ingredients,
         variantAttrs,
       },
     };
@@ -523,25 +503,6 @@ export class ProductsRepository extends BaseRepository {
           is_primary: img.isPrimary ?? false,
           display_order: img.displayOrder ?? null,
         })
-        .execute();
-    }
-  }
-
-  private async replaceIngredients(
-    trx: Kysely<DB>,
-    productId: number,
-    ingredients: ProductIngredientDto[],
-  ) {
-    for (const ing of ingredients) {
-      await trx
-        .insertInto('product_ingredients')
-        .values({
-          product_id: productId,
-          ingredient_id: ing.ingredientId,
-          concentration: ing.concentration ?? null,
-          display_order: ing.displayOrder ?? null,
-        })
-        .onConflict((oc) => oc.columns(['product_id', 'ingredient_id']).doNothing())
         .execute();
     }
   }

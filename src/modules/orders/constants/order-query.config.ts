@@ -21,6 +21,7 @@ export const ORDER_LIST_SELECT = [
   'o.total_amount',
   'o.status_id',
   'o.notes',
+  'o.delivery_phone',
   'o.currency_code',
   'o.created_at',
   'o.updated_at',
@@ -28,4 +29,9 @@ export const ORDER_LIST_SELECT = [
   'u.phone',
   'u.email',
   'os.status as status_label',
+  'da.street as address_street',
+  'da.city as address_city',
+  'da.state as address_state',
+  'da.country as address_country',
+  'da.postal_code as address_postal_code',
 ] as const;

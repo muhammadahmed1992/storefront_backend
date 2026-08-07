@@ -41,6 +41,32 @@ describe('storefront-route.resolver', () => {
       }),
     );
 
+    expect(resolveStorefrontRoute('/apple/iphone-16-pro/SKU-001')).toEqual(
+      expect.objectContaining({
+        pageType: StorefrontPageType.PRODUCT,
+        params: {
+          brandSlug: 'apple',
+          productSlug: 'iphone-16-pro',
+          variantSku: 'SKU-001',
+          slug: 'iphone-16-pro',
+        },
+        cacheable: true,
+      }),
+    );
+
+    expect(resolveStorefrontRoute('/brands/apple/products/iphone-16-pro/SKU-001')).toEqual(
+      expect.objectContaining({
+        pageType: StorefrontPageType.PRODUCT,
+        params: {
+          brandSlug: 'apple',
+          productSlug: 'iphone-16-pro',
+          variantSku: 'SKU-001',
+          slug: 'iphone-16-pro',
+        },
+        cacheable: true,
+      }),
+    );
+
     expect(resolveStorefrontRoute('/skin-care/acne-gel')).toEqual(
       expect.objectContaining({
         pageType: StorefrontPageType.PRODUCT,

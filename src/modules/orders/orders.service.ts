@@ -4,6 +4,7 @@ import {
   BadRequestException,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { Kysely, Transaction, sql } from 'kysely';
@@ -39,6 +40,9 @@ import {
   resolveCurrencyId,
 } from '@Common/constants/currency.constants';
 import { tenantLocalStorage } from '@DataAccess/tenant-context/tenant-context';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { NOTIFICATION_EVENTS } from '@Modules/notifications/events/event-names';
+import { OrderCreatedEvent, OrderStatusChangedEvent } from '@Modules/notifications/events/order.events';
 
 type DbOrTrx = Kysely<DB> | Transaction<DB>;
 
@@ -62,6 +66,7 @@ export interface CheckoutPricingResult {
   total: number;
   appliedPromoCode: string | null;
   appliedCampaignTitle: string | null;
+  appliedCampaignCode: string | null;
   discountSource: 'promo' | 'campaign' | 'none';
   lineItems: Array<{
     productId: number;
@@ -84,6 +89,7 @@ export class OrdersService extends BaseRepository {
     private readonly promotionsService: PromotionsService,
     private readonly campaignsService: CampaignsService,
     private readonly repository: OrdersRepository,
+    private readonly eventEmitter: EventEmitter2,
   ) {
     super(db);
   }
@@ -97,7 +103,7 @@ export class OrdersService extends BaseRepository {
     return this.computeCheckoutPricing(lineItems, dto.promoCode);
   }
 
-  async create(dto: CreateOrderDto) {
+  async create(dto: CreateOrderDto, userId: number) {
     if (dto.paymentMethod !== 'cod') {
       throw new BadRequestException('Only cash on delivery is supported.');
     }
@@ -129,21 +135,32 @@ export class OrdersService extends BaseRepository {
           }
 
           const {
-            subtotal,
             total: totalAmount,
             appliedPromoCode,
             appliedCampaignTitle,
+            appliedCampaignCode,
+            discountSource,
             campaignDiscount,
             promoDiscount,
           } = pricing;
-          const orderDiscount =
-            pricing.discountSource === 'promo' ? promoDiscount : campaignDiscount;
+          const discountAmount =
+            discountSource === 'promo' ? promoDiscount : campaignDiscount;
 
           for (const item of lineItems) {
             await this.deductVariantStock(trx, item.variantId, item.quantity, item.productName);
           }
 
-          const user = await this.resolveOrCreateCustomer(trx, dto);
+          const user = await this.resolveAuthenticatedCustomer(trx, userId);
+          const deliveryPhone = dto.phone.trim();
+
+          if (deliveryPhone && deliveryPhone !== (user.phone || '').trim()) {
+            await trx
+              .updateTable('users')
+              .set({ phone: deliveryPhone, updated_at: new Date() })
+              .where('id', '=', user.id)
+              .where('tenant_id', '=', this.tenantId)
+              .execute();
+          }
 
           const address = await trx
             .insertInto('addresses')
@@ -162,14 +179,9 @@ export class OrdersService extends BaseRepository {
 
           const notesParts = [
             dto.notes?.trim(),
-            dto.deliveryType ? `Delivery: ${dto.deliveryType}` : null,
-            'Payment: Cash on delivery',
-            `Subtotal: ${subtotal.toFixed(2)}`,
-            appliedCampaignTitle
-              ? `Campaign: ${appliedCampaignTitle} (-${orderDiscount.toFixed(2)})`
+            dto.deliveryType && dto.deliveryType !== 'standard'
+              ? `Delivery: ${dto.deliveryType.trim()}`
               : null,
-            appliedPromoCode ? `Promo: ${appliedPromoCode} (-${orderDiscount.toFixed(2)})` : null,
-            `Total: ${totalAmount.toFixed(2)}`,
           ].filter(Boolean);
 
           const tenantCurrencyCode = normalizeCurrencyCode(
@@ -186,6 +198,12 @@ export class OrdersService extends BaseRepository {
               status_id: ORDER_STATUS_IDS.PENDING,
               delivery_address_id: address.id,
               billing_address_id: address.id,
+              delivery_phone: deliveryPhone || null,
+              applied_promo_code: appliedPromoCode || null,
+              applied_campaign_title: appliedCampaignTitle || null,
+              applied_campaign_code: appliedCampaignCode || null,
+              discount_source: discountSource,
+              discount_amount: String(discountAmount || 0),
               currency_id: resolveCurrencyId(tenantCurrencyCode),
               currency_code: tenantCurrencyCode,
               notes: notesParts.join('\n') || null,
@@ -219,7 +237,9 @@ export class OrdersService extends BaseRepository {
     });
 
     this.logger.log(`Order ${order.order_number} created for tenant ${this.tenantId}`);
-    return this.findById(order.id);
+    const createdOrder = await this.findById(order.id);
+    this.emitOrderCreated(createdOrder);
+    return createdOrder;
   }
 
   async findAll(query: OrderListQueryDto, _pipeParsed?: ParsedQuery) {
@@ -249,12 +269,19 @@ export class OrdersService extends BaseRepository {
       .selectFrom('orders as o')
       .innerJoin('users as u', 'u.id', 'o.user_id')
       .leftJoin('order_status as os', 'os.id', 'o.status_id')
+      .leftJoin('addresses as da', 'da.id', 'o.delivery_address_id')
       .select([
         'o.id',
         'o.order_number',
         'o.total_amount',
         'o.status_id',
         'o.notes',
+        'o.delivery_phone',
+        'o.applied_promo_code',
+        'o.applied_campaign_title',
+        'o.applied_campaign_code',
+        'o.discount_source',
+        'o.discount_amount',
         'o.currency_code',
         'o.created_at',
         'o.updated_at',
@@ -262,6 +289,11 @@ export class OrdersService extends BaseRepository {
         'u.phone',
         'u.email',
         'os.status as status_label',
+        'da.street as address_street',
+        'da.city as address_city',
+        'da.state as address_state',
+        'da.country as address_country',
+        'da.postal_code as address_postal_code',
       ])
       .where('o.id', '=', id)
       .where('o.tenant_id', '=', this.tenantId)
@@ -292,12 +324,17 @@ export class OrdersService extends BaseRepository {
   }
 
   async updateStatus(id: number, statusId: number) {
+    let statusTransition: {
+      previousStatus: string | null;
+      nextStatus: string;
+    } | null = null;
+
     await runDbOperation(
       () =>
         this.db.transaction().execute(async (trx) => {
           const order = await trx
             .selectFrom('orders')
-            .select(['id', 'status_id', 'notes'])
+            .select(['id', 'status_id', 'notes', 'applied_promo_code'])
             .where('id', '=', id)
             .where('tenant_id', '=', this.tenantId)
             .forUpdate()
@@ -339,7 +376,8 @@ export class OrdersService extends BaseRepository {
             nextStatus.status,
           );
           if (promoDelta !== 0) {
-            const promoCode = extractPromoCodeFromOrderNotes(order.notes);
+            const promoCode =
+              order.applied_promo_code ?? extractPromoCodeFromOrderNotes(order.notes);
             if (promoCode) {
               await this.adjustPromoUsedCount(trx, promoCode, promoDelta);
             }
@@ -366,6 +404,11 @@ export class OrdersService extends BaseRepository {
             .where('id', '=', id)
             .where('tenant_id', '=', this.tenantId)
             .execute();
+
+          statusTransition = {
+            previousStatus: currentStatus?.status ?? null,
+            nextStatus: String(nextStatus.status),
+          };
         }),
       { entity: 'order' },
     ).catch((error) => {
@@ -373,7 +416,11 @@ export class OrdersService extends BaseRepository {
       throw error;
     });
 
-    return this.findById(id);
+    const updatedOrder = await this.findById(id);
+    if (statusTransition) {
+      this.emitOrderStatusChanged(updatedOrder, statusTransition);
+    }
+    return updatedOrder;
   }
 
   private async adjustPromoUsedCount(
@@ -403,6 +450,13 @@ export class OrdersService extends BaseRepository {
 
   private mapOrderRow(row: any) {
     const currencyCode = normalizeCurrencyCode(row.currency_code);
+    const street = row.address_street ?? row.street ?? null;
+    const city = row.address_city ?? row.city ?? null;
+    const state = row.address_state ?? row.state ?? null;
+    const country = row.address_country ?? row.country ?? null;
+    const postalCode = row.address_postal_code ?? row.postal_code ?? null;
+    const shippingAddress = [street, city, state, postalCode, country].filter(Boolean).join(', ') || null;
+
     return {
       id: row.id,
       orderNumber: row.order_number,
@@ -417,8 +471,29 @@ export class OrdersService extends BaseRepository {
       customerName: row.first_name,
       customer_name: row.first_name,
       phone: row.phone,
+      deliveryPhone: row.delivery_phone,
+      delivery_phone: row.delivery_phone,
+      appliedPromoCode: row.applied_promo_code,
+      applied_promo_code: row.applied_promo_code,
+      appliedCampaignTitle: row.applied_campaign_title,
+      applied_campaign_title: row.applied_campaign_title,
+      appliedCampaignCode: row.applied_campaign_code,
+      applied_campaign_code: row.applied_campaign_code,
+      discountSource: row.discount_source,
+      discount_source: row.discount_source,
+      discountAmount: row.discount_amount != null ? Number(row.discount_amount) : 0,
+      discount_amount: row.discount_amount != null ? Number(row.discount_amount) : 0,
       email: row.email,
       notes: row.notes,
+      address: street,
+      street,
+      city,
+      state,
+      country,
+      postalCode,
+      postal_code: postalCode,
+      shippingAddress,
+      shipping_address: shippingAddress,
       createdAt: row.created_at,
       created_at: row.created_at,
       updatedAt: row.updated_at,
@@ -490,6 +565,7 @@ export class OrdersService extends BaseRepository {
     let total = subtotal;
     let appliedPromoCode: string | null = null;
     let appliedCampaignTitle: string | null = null;
+    let appliedCampaignCode: string | null = null;
     let promoDiscount = 0;
     let campaignDiscountAmount = 0;
     let discountSource: CheckoutPricingResult['discountSource'] = 'none';
@@ -503,6 +579,7 @@ export class OrdersService extends BaseRepository {
       total = campaignTotal;
       campaignDiscountAmount = campaignDiscount.discountAmount;
       appliedCampaignTitle = campaignDiscount.campaignTitle;
+      appliedCampaignCode = campaignDiscount.campaignCode;
       discountSource = 'campaign';
     } else if (promoResult) {
       total = promoTotal;
@@ -519,6 +596,7 @@ export class OrdersService extends BaseRepository {
       total,
       appliedPromoCode,
       appliedCampaignTitle,
+      appliedCampaignCode,
       discountSource,
       lineItems: lineItems.map((item) => ({
         productId: item.productId,
@@ -708,67 +786,84 @@ export class OrdersService extends BaseRepository {
     }
   }
 
-  private async resolveOrCreateCustomer(trx: Transaction<DB>, dto: CreateOrderDto) {
+  private async resolveAuthenticatedCustomer(trx: Transaction<DB>, userId: number) {
     const customerRoleId = this.rolesLookup.requireIdByName(ROLE_CUSTOMER);
-    const email = dto.email?.toLowerCase().trim() || null;
-    const phone = dto.phone.trim();
-    const customerName = dto.customerName.trim();
 
-    let existing: { id: number } | null = null;
+    const user = await trx
+      .selectFrom('users')
+      .select(['id', 'email', 'first_name', 'last_name', 'phone', 'role_id'])
+      .where('id', '=', userId)
+      .where('tenant_id', '=', this.tenantId)
+      .where('is_active', '=', true)
+      .executeTakeFirst();
 
-    if (email) {
-      existing = (await trx
-        .selectFrom('users')
-        .select(['id'])
-        .where('tenant_id', '=', this.tenantId)
-        .where('email', '=', email)
-        .where('role_id', '=', customerRoleId)
-        .executeTakeFirst()) ?? null;
+    if (!user) {
+      throw new NotFoundException('User account not found');
     }
 
-    if (!existing && phone) {
-      existing = (await trx
-        .selectFrom('users')
-        .select(['id'])
-        .where('tenant_id', '=', this.tenantId)
-        .where('phone', '=', phone)
-        .where('role_id', '=', customerRoleId)
-        .executeTakeFirst()) ?? null;
+    if (user.role_id !== customerRoleId) {
+      throw new ForbiddenException('Only registered customers can place orders');
     }
 
-    if (existing) {
-      await trx
-        .updateTable('users')
-        .set({
-          first_name: customerName,
-          phone,
-          ...(email ? { email } : {}),
-          updated_at: new Date(),
-        })
-        .where('id', '=', existing.id)
-        .where('tenant_id', '=', this.tenantId)
-        .execute();
+    return user;
+  }
 
-      return { id: existing.id };
+  private emitOrderCreated(order: Awaited<ReturnType<OrdersService['findById']>>): void {
+    try {
+      const customerName = order.customerName || 'Customer';
+      const orderSummary = (order.items ?? [])
+        .map(
+          (item) =>
+            `${item.quantity}x ${item.productName} (${order.currencyCode ?? 'PKR'} ${Number(item.unitPrice).toFixed(2)})`,
+        )
+        .join('\n');
+
+      this.eventEmitter.emit(
+        NOTIFICATION_EVENTS.ORDER_CREATED,
+        new OrderCreatedEvent(
+          this.tenantId,
+          order.id,
+          order.orderNumber,
+          order.email,
+          customerName,
+          Number(order.totalAmount),
+          order.currencyCode ?? 'PKR',
+          orderSummary,
+        ),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to emit order created notification for order ${order.id}`,
+        error instanceof Error ? error.message : String(error),
+      );
     }
+  }
 
-    const guestEmail =
-      email
-      || `guest+${this.tenantId}+${phone.replace(/\D/g, '') || Date.now()}@checkout.local`;
-
-    return trx
-      .insertInto('users')
-      .values({
-        tenant_id: this.tenantId,
-        email: guestEmail,
-        first_name: customerName,
-        last_name: null,
-        phone,
-        password_hash: null,
-        role_id: customerRoleId,
-        is_active: true,
-      })
-      .returning(['id'])
-      .executeTakeFirstOrThrow();
+  private emitOrderStatusChanged(
+    order: Awaited<ReturnType<OrdersService['findById']>>,
+    transition: { previousStatus: string | null; nextStatus: string },
+  ): void {
+    try {
+      const customerName = order.customerName || 'Customer';
+      this.eventEmitter.emit(
+        NOTIFICATION_EVENTS.ORDER_STATUS_CHANGED,
+        new OrderStatusChangedEvent(
+          this.tenantId,
+          order.id,
+          order.orderNumber,
+          order.email,
+          customerName,
+          transition.previousStatus,
+          transition.nextStatus,
+          Number(order.totalAmount),
+          order.currencyCode ?? 'PKR',
+        ),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to emit order status notification for order ${order.id}`,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
   }
 }

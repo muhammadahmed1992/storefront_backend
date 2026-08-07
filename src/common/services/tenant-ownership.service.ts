@@ -11,7 +11,6 @@ export type TenantOwnedCatalogEntity = 'category' | 'brand' | 'product';
 export type TenantOwnedEntity =
   | TenantOwnedCatalogEntity
   | 'variant'
-  | 'ingredient'
   | 'attribute_type'
   | 'attribute_value';
 
@@ -20,7 +19,6 @@ const ENTITY_LABELS: Record<TenantOwnedEntity, string> = {
   brand: 'brand',
   product: 'product',
   variant: 'variant',
-  ingredient: 'ingredient',
   attribute_type: 'attribute type',
   attribute_value: 'attribute value',
 };
@@ -100,25 +98,6 @@ export class TenantOwnershipService {
     if (rows.length !== unique.length) {
       throw new BadRequestException(
         'One or more variant references are invalid or unavailable.',
-      );
-    }
-  }
-
-  async assertIngredientIds(ids: number[], db?: DbOrTrx): Promise<void> {
-    const unique = this.dedupeIds(ids);
-    if (!unique.length) return;
-
-    const conn = this.dbOrTrx(db);
-    const rows = await conn
-      .selectFrom('ingredients')
-      .select('id')
-      .where('tenant_id', '=', this.tenantId)
-      .where('id', 'in', unique)
-      .execute();
-
-    if (rows.length !== unique.length) {
-      throw new BadRequestException(
-        'One or more ingredient references are invalid or unavailable.',
       );
     }
   }

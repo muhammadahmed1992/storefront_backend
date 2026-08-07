@@ -7,7 +7,9 @@ import {
 } from '@Common/constants/currency.constants';
 import { isTenantFeatureEnabled } from '@Common/utils/tenant-features.util';
 import { ProductsService } from '@Modules/products/products.service';
+import { CategoriesService } from '@Modules/categories/categories.service';
 import { CampaignsService } from '@Modules/campaigns/campaigns.service';
+import { enrichProductCategoryTaxonomy } from '@Modules/categories/product-category-taxonomy.util';
 import { AdminNavigationService } from '@Modules/admin/admin-navigation.service';
 import {
   buildParsedQuery,
@@ -16,29 +18,35 @@ import {
 } from '../utils/parsed-query.factory';
 import { ProductPageData } from './product-page-data.types';
 import {
-  activeVariants,
   findBestCheckoutCampaignForProduct,
   mapRelatedProductCard,
   mapVariantPricing,
-  pickDefaultVariant,
+  pickVariantBySku,
   resolveBrandSlug,
   resolveCategorySlug,
   resolveGalleryUrls,
 } from './product-page.mapper';
 import { sortStorefrontCampaigns } from './home-page.mapper';
+import { buildCanonicalProductPath } from '../../../shared/routes/product-routes.contract';
 
 const RELATED_PAGE_SIZE = 8;
 
 export interface ProductPageLoadOptions {
+  brandSlug?: string;
+  productSlug?: string;
+  variantSku?: string;
   slug?: string;
   legacyId?: string;
   categorySlug?: string;
+  /** @deprecated Legacy query SKU. */
+  sku?: string;
 }
 
 @Injectable()
 export class ProductPageDataLoader {
   constructor(
     private readonly productsService: ProductsService,
+    private readonly categoriesService: CategoriesService,
     private readonly campaignsService: CampaignsService,
     private readonly navigationService: AdminNavigationService,
     private readonly configService: ConfigService,
@@ -50,10 +58,37 @@ export class ProductPageDataLoader {
     options: ProductPageLoadOptions,
   ): Promise<ProductPageData> {
     const productRecord = await this.resolveProduct(options);
-    const product = productRecord as Record<string, unknown>;
-    const productSlug = String(product.slug ?? options.slug ?? product.id ?? '');
+    const product = await enrichProductCategoryTaxonomy(
+      this.categoriesService,
+      productRecord as Record<string, unknown>,
+    );
+    const productSlug = String(
+      product.slug ?? options.productSlug ?? options.slug ?? product.id ?? '',
+    );
     const categorySlug = resolveCategorySlug(product, options.categorySlug);
     const brandSlug = resolveBrandSlug(product);
+
+    if (options.brandSlug && options.brandSlug !== brandSlug) {
+      throw new NotFoundException('Product brand mismatch');
+    }
+
+    const requestedSku = options.variantSku ?? options.sku;
+    const selectedVariant = pickVariantBySku(product, requestedSku);
+    if (options.variantSku && !selectedVariant) {
+      throw new NotFoundException('Variant not found');
+    }
+    if (options.variantSku && selectedVariant) {
+      const normalizedRequested = String(options.variantSku).trim().toLowerCase();
+      const normalizedActual = String(selectedVariant.sku ?? '').trim().toLowerCase();
+      if (normalizedRequested !== normalizedActual) {
+        throw new NotFoundException('Variant not found');
+      }
+    }
+    if (!selectedVariant?.sku) {
+      throw new NotFoundException('Product variant is required');
+    }
+
+    const variantSku = String(selectedVariant.sku);
 
     const store = tenantLocalStorage.getStore();
     const currencyCode = normalizeCurrencyCode(store?.currencyCode);
@@ -71,8 +106,6 @@ export class ProductPageDataLoader {
       `http://localhost:${this.configService.get<number>('PORT', 3000)}`,
     );
 
-    const variants = activeVariants(product);
-    const selectedVariant = pickDefaultVariant(variants);
     const selectedVariantId = selectedVariant ? Number(selectedVariant.id) : null;
     const galleryUrls = resolveGalleryUrls(product, assetsBaseUrl, apiBaseUrl);
 
@@ -117,16 +150,37 @@ export class ProductPageDataLoader {
     const listingContext = {
       primary: 'product' as const,
       productSlug,
+      brandSlug,
       categorySlug,
       selectedVariantId,
-      sku: selectedVariant?.sku ? String(selectedVariant.sku) : '',
+      sku: variantSku,
     };
 
+    const canonicalUrl = buildCanonicalProductPath(brandSlug, productSlug, variantSku);
+    const primaryImage = galleryUrls[0] || '';
     const seo = {
       title: `${displayTitle} — StoreFront`,
       description: product.description
         ? String(product.description).slice(0, 160)
         : `${displayTitle} — ${tenantDomain}`,
+      canonicalUrl,
+      ogUrl: canonicalUrl,
+      ogTitle: `${displayTitle} — StoreFront`,
+      ogDescription: product.description
+        ? String(product.description).slice(0, 160)
+        : `${displayTitle} — ${tenantDomain}`,
+      ogImage: primaryImage || undefined,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: displayTitle,
+        url: canonicalUrl,
+        sku: variantSku,
+        image: primaryImage ? [primaryImage] : undefined,
+        brand: brandSlug
+          ? { '@type': 'Brand', name: String(product.brandName ?? product.brand_name ?? brandSlug) }
+          : undefined,
+      },
     };
 
     return {
@@ -150,6 +204,7 @@ export class ProductPageDataLoader {
         page: 'product',
         preRendered: true,
         productSlug,
+        brandSlug,
         categorySlug,
         enabledFeatures,
         tenantSettings,
@@ -168,7 +223,7 @@ export class ProductPageDataLoader {
       return this.productsService.findOne(Number(options.legacyId)) as Promise<Record<string, unknown>>;
     }
 
-    const slug = String(options.slug ?? '').trim();
+    const slug = String(options.productSlug ?? options.slug ?? '').trim();
     if (!slug) {
       throw new NotFoundException('Product slug is required');
     }

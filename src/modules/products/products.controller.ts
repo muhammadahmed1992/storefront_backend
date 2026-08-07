@@ -53,7 +53,7 @@ export class ProductsController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Get product with variants, images, ingredients' })
+  @ApiOperation({ summary: 'Get product with variants, images, and attributes' })
   @ApiParam({ name: 'id', type: Number })
   async findOne(@Param('id', ParseIntPipe) id: number, @GetTenant() _tenant: TenantContext) {
     return this.productsService.findOne(id);

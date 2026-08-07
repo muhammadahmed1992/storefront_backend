@@ -12,7 +12,6 @@ import {
 } from 'class-validator';
 import { CreateVariantDto } from './create-variant.dto';
 import { ProductImageDto } from './product-image.dto';
-import { ProductIngredientDto } from './product-ingredient.dto';
 import { ProductAttributeDto } from './product-attribute.dto';
 
 export class CreateProductDto {
@@ -64,13 +63,6 @@ export class CreateProductDto {
   @ValidateNested({ each: true })
   @Type(() => ProductImageDto)
   images?: ProductImageDto[];
-
-  @ApiPropertyOptional({ type: [ProductIngredientDto] })
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ProductIngredientDto)
-  ingredients?: ProductIngredientDto[];
 
   @ApiProperty({ type: [CreateVariantDto] })
   @IsArray()

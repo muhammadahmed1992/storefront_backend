@@ -145,3 +145,12 @@ vite.config.ts.timestamp-*
 # Runtime user-uploaded files only (do not ignore src/modules/uploads/ source)
 /uploads/
 /wwwroot/uploads/
+
+# Portable local Redis binaries (downloaded via pnpm run redis:setup)
+/tools/redis/*.exe
+/tools/redis/*.dll
+/tools/redis/*.pdb
+/tools/redis/00-RELEASENOTES
+/tools/redis/RELEASENOTES.txt
+/tools/redis/README.txt
+/tools/redis/redis.windows*.conf

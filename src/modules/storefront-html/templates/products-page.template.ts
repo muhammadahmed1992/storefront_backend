@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { ProductsPageData } from '../page-data/products-page-data.types';
 import {
   buildListingResultsCountLabel,
-  renderListingBreadcrumbSection,
   renderListingFilterLink,
   renderListingPageShell,
   renderListingPagination,
@@ -26,13 +25,7 @@ export class ProductsPageTemplate {
   }
 
   private renderOutlet(data: ProductsPageData): string {
-    const breadcrumbs = renderListingBreadcrumbSection(`
-      <li><a href="/" data-spa>Home</a></li>
-      <li>/</li>
-      <li>All Products</li>`);
-
     return `
-${breadcrumbs}
 ${renderListingTitleSection('All Products')}
 ${this.renderListing(data)}`;
   }

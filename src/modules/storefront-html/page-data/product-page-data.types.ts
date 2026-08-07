@@ -10,6 +10,7 @@ export type RelatedProductCard = BrandListingProductCard;
 export interface ProductPageListingContext {
   primary: 'product';
   productSlug: string;
+  brandSlug: string;
   categorySlug: string;
   selectedVariantId: number | null;
   sku: string;
@@ -19,6 +20,7 @@ export interface ProductPageBootstrapPayload {
   page: 'product';
   preRendered: true;
   productSlug: string;
+  brandSlug: string;
   categorySlug: string;
   enabledFeatures: string[];
   tenantSettings: HomePageTenantSettings;

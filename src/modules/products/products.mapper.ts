@@ -2,6 +2,10 @@ import { computeFinalPrice } from './utils/pricing.util';
 import { buildVariantDisplayName } from './utils/variant-display-name.helper';
 import { getCatalogLifecycleStatus } from '@Common/utils/catalog-lifecycle';
 import { computeProductAvailability } from '@Common/utils/product-availability';
+import {
+  attributesExcludingIngredients,
+  extractIngredientsFromAttributes,
+} from './utils/ingredients-attribute.util';
 
 export interface ProductDisplayFlags {
   showMrp: boolean;
@@ -96,6 +100,10 @@ export function mapProductDetail(
   const status = getCatalogLifecycleStatus(product.is_active, product.deleted_at ?? null);
   const availability = computeProductAvailability(product, variants);
 
+  const mappedAttributes = (extras.productAttributes ?? []).map(mapProductAttributeRow);
+  const publicAttributes = attributesExcludingIngredients(mappedAttributes);
+  const ingredients = extractIngredientsFromAttributes(mappedAttributes);
+
   return {
     id: product.id,
     name: product.name,
@@ -104,9 +112,13 @@ export function mapProductDetail(
     categoryId: product.category_id,
     category_id: product.category_id,
     categoryName: product.category_name,
+    categorySlug: product.category_slug ?? null,
+    category_slug: product.category_slug ?? null,
     brandId: product.brand_id,
     brand_id: product.brand_id,
     brandName: product.brand_name,
+    brandSlug: product.brand_slug ?? null,
+    brand_slug: product.brand_slug ?? null,
     isActive: product.is_active,
     is_active: product.is_active,
     deleted_at: product.deleted_at ?? null,
@@ -119,7 +131,7 @@ export function mapProductDetail(
     show_mrp: flags.showMrp,
     createdAt: product.created_at,
     created_at: product.created_at,
-    attributes: (extras.productAttributes ?? []).map(mapProductAttributeRow),
+    attributes: publicAttributes,
     images: (extras.images ?? []).map((img: any) => ({
       imageUrl: img.image_url,
       image_url: img.image_url,
@@ -130,12 +142,10 @@ export function mapProductDetail(
       displayOrder: img.display_order,
       display_order: img.display_order,
     })),
-    ingredients: (extras.ingredients ?? []).map((ing: any) => ({
-      ingredientId: ing.ingredient_id,
-      ingredient_id: ing.ingredient_id,
-      name: ing.ingredient_name,
+    ingredients: ingredients.map((ing) => ({
+      name: ing.name,
       concentration: ing.concentration,
-      displayOrder: ing.display_order,
+      displayOrder: ing.displayOrder,
       display_order: ing.display_order,
     })),
     variants: mappedVariants,
@@ -179,9 +189,13 @@ export function mapProductListItem(
     categoryId: row.category_id,
     category_id: row.category_id,
     categoryName: row.category_name,
+    categorySlug: row.category_slug ?? null,
+    category_slug: row.category_slug ?? null,
     brandId: row.brand_id,
     brand_id: row.brand_id,
     brandName: row.brand_name,
+    brandSlug: row.brand_slug ?? null,
+    brand_slug: row.brand_slug ?? null,
     isActive: row.is_active,
     is_active: row.is_active,
     deleted_at: row.deleted_at ?? null,

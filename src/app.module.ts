@@ -18,7 +18,13 @@ import { StorefrontModule } from './modules/storefront/storefront.module';
 import { StorefrontHtmlModule } from './modules/storefront-html/storefront-html.module';
 import { StorefrontHtmlCacheModule } from './modules/storefront-html/storefront-html-cache.module';
 import { OrdersModule } from './modules/orders/orders.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
+import { WishlistModule } from './modules/wishlist/wishlist.module';
 import { CommonModule } from './common/common.module';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { MailModule } from './modules/mail/mail.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { DevModule } from './modules/dev/dev.module';
 import { validate } from './config/env.validation';
 import { buildLoggerParams } from './config/logging.config';
 
@@ -37,6 +43,11 @@ import { buildLoggerParams } from './config/logging.config';
       useFactory: (config: ConfigService) =>
         buildLoggerParams(config.get<string>('NODE_ENV', 'development')),
     }),
+    EventEmitterModule.forRoot({
+      wildcard: false,
+      delimiter: '.',
+      maxListeners: 20,
+    }),
     DataAccessModule,
     AuthModule,
     HealthModule,
@@ -52,6 +63,11 @@ import { buildLoggerParams } from './config/logging.config';
     StorefrontHtmlCacheModule,
     StorefrontHtmlModule,
     OrdersModule,
+    ReviewsModule,
+    WishlistModule,
+    MailModule,
+    NotificationsModule,
+    DevModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -26,8 +26,13 @@ export class StorefrontHtmlService {
    * hit → return cached HTML
    * miss → load context → render → store → return
    */
-  async getOrRender(pathname: string, tenantId: number, tenantDomain: string): Promise<StorefrontHtmlDelivery> {
-    const route = resolveStorefrontRoute(pathname);
+  async getOrRender(
+    pathname: string,
+    tenantId: number,
+    tenantDomain: string,
+    query: Record<string, string | undefined> = {},
+  ): Promise<StorefrontHtmlDelivery> {
+    const route = resolveStorefrontRoute(pathname, query);
 
     if (!route.cacheable || !route.pageType) {
       throw new NotFoundException(`Path "${pathname}" is not a cacheable storefront HTML route`);
@@ -64,8 +69,13 @@ export class StorefrontHtmlService {
   }
 
   /** Force regeneration — bypasses cache read, overwrites cache entry. */
-  async regenerate(pathname: string, tenantId: number, tenantDomain: string): Promise<StorefrontHtmlDelivery> {
-    const route = resolveStorefrontRoute(pathname);
+  async regenerate(
+    pathname: string,
+    tenantId: number,
+    tenantDomain: string,
+    query: Record<string, string | undefined> = {},
+  ): Promise<StorefrontHtmlDelivery> {
+    const route = resolveStorefrontRoute(pathname, query);
 
     if (!route.cacheable || !route.pageType) {
       throw new NotFoundException(`Path "${pathname}" is not a cacheable storefront HTML route`);

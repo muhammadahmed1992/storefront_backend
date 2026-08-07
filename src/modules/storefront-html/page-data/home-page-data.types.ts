@@ -1,6 +1,12 @@
 export interface HomePageSeo {
   title: string;
   description: string;
+  canonicalUrl?: string;
+  ogUrl?: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  ogImage?: string;
+  jsonLd?: Record<string, unknown>;
 }
 
 export interface HomePageTenantSettings {

@@ -30,15 +30,6 @@ export class CampaignPageTemplate {
     );
 
     return `
-<section class="bg-neutral-100 py-4">
-  <div class="container">
-    <ul class="d-flex links-color-secondary text-secondary gap-1 flex-wrap mb-0">
-      <li><a href="/" data-spa>Home</a></li>
-      <li><span class="px-1">/</span><a href="/campaigns" data-spa>Campaigns</a></li>
-      <li><span class="px-1">/</span><span id="campaignBread">${escapeHtml(data.campaignTitle)}</span></li>
-    </ul>
-  </div>
-</section>
 <section class="py-8">
   <div class="container" id="campaignDetailRoot">
     <header class="mb-6">

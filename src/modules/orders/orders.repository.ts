@@ -119,6 +119,7 @@ export class OrdersRepository extends BaseRepository {
       .selectFrom('orders as o')
       .innerJoin('users as u', 'u.id', 'o.user_id')
       .leftJoin('order_status as os', 'os.id', 'o.status_id')
+      .leftJoin('addresses as da', 'da.id', 'o.delivery_address_id')
       .where('o.tenant_id', '=', this.tenantId);
   }
 }

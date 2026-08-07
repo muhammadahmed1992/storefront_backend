@@ -3,7 +3,6 @@ import { formatStorefrontMoney } from '../utils/storefront-money.util';
 import { mapBrandListingProduct } from './brand-page.mapper';
 import { RelatedProductCard } from './product-page-data.types';
 import { campaignDiscountLabel, sortStorefrontCampaigns } from './home-page.mapper';
-import { slugifySegment } from '../utils/storefront-path.util';
 import { pickDefaultVariant } from './storefront-product.mapper.util';
 
 export { pickDefaultVariant };
@@ -227,19 +226,7 @@ export function mapRelatedProductCard(
   );
 }
 
-export function resolveBrandSlug(product: Record<string, unknown>): string {
-  const explicit = product.brandSlug ?? product.brand_slug;
-  if (explicit) return String(explicit);
-  return slugifySegment(String(product.brandName ?? product.brand_name ?? ''));
-}
-
-export function resolveCategorySlug(
-  product: Record<string, unknown>,
-  fallback?: string,
-): string {
-  if (fallback) return fallback;
-  return slugifySegment(String(product.categoryName ?? product.category_name ?? ''));
-}
+export { resolveBrandSlug, resolveCategorySlug } from './storefront-product.mapper.util';
 
 export function mapProductCampaignDiscountLabel(
   campaign: Record<string, unknown>,
@@ -274,4 +261,71 @@ export function formatSaveDisplayText(
     currencyCode,
   );
   return `You save ${saved} (${Math.round(pricing.discountPercent)}% off)`;
+}
+
+export function formatProductDetailSaveHtml(
+  pricing: {
+    hasDiscount: boolean;
+    referencePrice: number;
+    finalPrice: number;
+    discountPercent: number;
+  },
+  currencyCode: string,
+): string {
+  if (!pricing.hasDiscount) return '';
+  const saved = formatStorefrontMoney(
+    pricing.referencePrice - pricing.finalPrice,
+    currencyCode,
+  );
+  return `Save ${saved} <span class="pdp-savings-percent">(${Math.round(pricing.discountPercent)}% off)</span>`;
+}
+
+export function buildProductHighlights(product: Record<string, unknown>): string[] {
+  const highlights: string[] = [];
+  const attributes = (product.attributes as Array<Record<string, unknown>>) || [];
+  const ingredients = (product.ingredients as Array<Record<string, unknown>>) || [];
+
+  const suitableAttr = attributes.find((a) => {
+    const name = String(a.attributeTypeName ?? a.name ?? '').toLowerCase();
+    return name.includes('skin') || name.includes('suitable') || name.includes('type');
+  });
+  if (suitableAttr) {
+    highlights.push(`Suitable for ${String(suitableAttr.attributeValue ?? suitableAttr.value ?? '')}`);
+  }
+
+  if (ingredients.length) {
+    const topIngredients = ingredients.slice(0, 3).map((i) => String(i.name ?? '')).join(', ');
+    highlights.push(`Key ingredients: ${topIngredients}`);
+  }
+
+  const volumeAttr = attributes.find((a) => {
+    const name = String(a.attributeTypeName ?? a.name ?? '').toLowerCase();
+    return name.includes('volume') || name.includes('size') || name.includes('ml') || name.includes('capacity');
+  });
+  if (volumeAttr) {
+    highlights.push(String(volumeAttr.attributeValue ?? volumeAttr.value ?? ''));
+  }
+
+  const categoryName = String(product.categoryName ?? product.category_name ?? '');
+  if (categoryName && !highlights.length) {
+    highlights.push(`${categoryName} product`);
+  }
+
+  return highlights;
+}
+
+export function pickVariantBySku(
+  product: Record<string, unknown>,
+  sku?: string | null,
+): Record<string, unknown> | null {
+  const variants = activeVariants(product);
+  if (!variants.length) return null;
+  const normalizedSku = String(sku || '').trim().toLowerCase();
+  if (normalizedSku) {
+    const match = variants.find(
+      (v) => String(v.sku || '').trim().toLowerCase() === normalizedSku,
+    );
+    if (match) return match;
+  }
+  return pickDefaultVariant(variants);
 }

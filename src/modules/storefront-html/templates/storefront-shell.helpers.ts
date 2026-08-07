@@ -29,7 +29,16 @@ export function renderStorefrontStylesheets(assetsBaseUrl: string): string {
 export const STOREFRONT_SPA_PATH_RESTORE_SCRIPT = `(function restoreSpaPathAfterFallback(){var url=new URL(window.location.href);var spaPath=url.searchParams.get('__spa_path');if(!spaPath)return;var spaQuery=url.searchParams.get('__spa_query')||'';var hash=url.searchParams.get('__spa_hash')||'';var cleanPath=spaPath.startsWith('/')?spaPath:'/'+spaPath;var next=cleanPath+(spaQuery?('?'+spaQuery):'')+(hash?('#'+hash):'');window.history.replaceState(window.history.state,'',next);})();`;
 
 export interface StorefrontHeadOptions {
-  seo: { title: string; description: string };
+  seo: {
+    title: string;
+    description: string;
+    canonicalUrl?: string;
+    ogUrl?: string;
+    ogTitle?: string;
+    ogDescription?: string;
+    ogImage?: string;
+    jsonLd?: Record<string, unknown>;
+  };
   assetsBaseUrl: string;
   apiBaseUrl: string;
   bootstrap: unknown;
@@ -39,13 +48,25 @@ export interface StorefrontHeadOptions {
 
 export function renderStorefrontHead(options: StorefrontHeadOptions): string {
   const { seo, apiBaseUrl, bootstrap, extraHeadScripts = '' } = options;
+  const canonicalTag = seo.canonicalUrl
+    ? `\n  <link rel="canonical" href="${escapeHtml(seo.canonicalUrl)}">`
+    : '';
+  const ogTags = seo.ogUrl ? `
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="${escapeHtml(seo.ogUrl)}">
+  ${seo.ogTitle ? `<meta property="og:title" content="${escapeHtml(seo.ogTitle)}">` : ''}
+  ${seo.ogDescription ? `<meta property="og:description" content="${escapeHtml(seo.ogDescription)}">` : ''}
+  ${seo.ogImage ? `<meta property="og:image" content="${escapeHtml(seo.ogImage)}">` : ''}` : '';
+  const jsonLdTag = seo.jsonLd
+    ? `\n  <script type="application/ld+json">${JSON.stringify(seo.jsonLd)}</script>`
+    : '';
 
   return `<head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="${escapeHtml(seo.description)}">
   <meta name="api-base-url" content="${escapeHtml(apiBaseUrl)}">
-  <title>${escapeHtml(seo.title)}</title>
+  <title>${escapeHtml(seo.title)}</title>${canonicalTag}${ogTags}${jsonLdTag}
   <script>${STOREFRONT_SPA_PATH_RESTORE_SCRIPT}</script>
 ${renderStorefrontStylesheets(options.assetsBaseUrl)}
   <script>window.__APP_CONFIG__={apiBaseUrl:${JSON.stringify(apiBaseUrl)}};</script>

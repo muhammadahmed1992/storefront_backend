@@ -14,6 +14,8 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   products_tenant_slug_active_key: 'Product slug already exists',
   marketing_campaigns_tenant_code_active_key: 'Campaign code already exists',
   promo_codes_tenant_code_active_key: 'Promo code already exists',
+  users_tenant_email_key: 'An account with this email already exists',
+  orders_tenant_order_number_key: 'Order number already exists',
 };
 
 const ENTITY_DUPLICATE_MESSAGES: Record<string, string> = {
@@ -23,6 +25,8 @@ const ENTITY_DUPLICATE_MESSAGES: Record<string, string> = {
   campaign: 'Campaign code already exists',
   promo_code: 'Promo code already exists',
   promo: 'Promo code already exists',
+  order: 'Could not create order due to a duplicate value',
+  user: 'An account with this email already exists',
 };
 
 export interface DatabaseErrorContext {

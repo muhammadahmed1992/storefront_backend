@@ -4,7 +4,11 @@ export interface StorefrontRouteParams {
   slug?: string;
   categorySlug?: string;
   productSlug?: string;
+  brandSlug?: string;
+  variantSku?: string;
   legacyId?: string;
+  /** @deprecated Legacy query SKU — canonical URLs embed SKU in the path. */
+  sku?: string;
 }
 
 export interface ResolvedStorefrontRoute {

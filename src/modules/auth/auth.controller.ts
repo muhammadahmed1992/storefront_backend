@@ -19,8 +19,15 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
+import { AuthTokensService } from './auth-tokens.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import {
+  ForgotPasswordDto,
+  ResendVerificationDto,
+  ResetPasswordDto,
+  VerifyEmailDto,
+} from './dto/auth-mail.dto';
 import { LoginResponseDto, AuthUserDto } from './dto/auth-user.dto';
 import { GetTenant, GetUser } from '@Decorators/context.decorator';
 import { TenantContext, UserContext } from '@Common/interfaces/request-context.interface';
@@ -44,7 +51,10 @@ const AUTH_COOKIE_OPTIONS = {
 })
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly authTokensService: AuthTokensService,
+  ) {}
 
   @Post('register')
   @ApiOperation({ summary: 'Register new customer account' })
@@ -101,5 +111,57 @@ export class AuthController {
   logout(@Res({ passthrough: true }) response: Response) {
     response.clearCookie('auth_token', AUTH_COOKIE_OPTIONS);
     return { message: 'Logged out successfully.' };
+  }
+
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify email with OTP code' })
+  @ApiBody({ type: VerifyEmailDto })
+  async verifyEmail(
+    @Body() dto: VerifyEmailDto,
+    @GetTenant() tenant: TenantContext,
+  ) {
+    await this.authTokensService.verifyEmailOtp(tenant.id, dto.email, dto.otp);
+    return { message: 'Email verified successfully.' };
+  }
+
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Resend email verification OTP' })
+  @ApiBody({ type: ResendVerificationDto })
+  async resendVerification(
+    @Body() dto: ResendVerificationDto,
+    @GetTenant() tenant: TenantContext,
+  ) {
+    await this.authTokensService.resendEmailVerificationOtp(tenant.id, dto.email);
+    return { message: 'If an account exists, a verification email has been sent.' };
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request password reset email' })
+  @ApiBody({ type: ForgotPasswordDto })
+  async forgotPassword(
+    @Body() dto: ForgotPasswordDto,
+    @GetTenant() tenant: TenantContext,
+  ) {
+    await this.authTokensService.requestPasswordReset(tenant.id, dto.email);
+    return { message: 'If an account exists, a reset link has been sent.' };
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reset password using one-time token' })
+  @ApiBody({ type: ResetPasswordDto })
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+    @GetTenant() tenant: TenantContext,
+  ) {
+    await this.authTokensService.resetPassword(
+      tenant.id,
+      dto.token,
+      dto.newPassword,
+    );
+    return { message: 'Password reset successfully.' };
   }
 }

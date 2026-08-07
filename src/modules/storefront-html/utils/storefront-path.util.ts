@@ -1,3 +1,8 @@
+export {
+  buildCanonicalProductPath,
+  buildLegacyProductPath,
+} from '../../../shared/routes/product-routes.contract';
+
 export function slugifySegment(value: string): string {
   return String(value || '')
     .toLowerCase()
@@ -5,16 +10,6 @@ export function slugifySegment(value: string): string {
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-}
-
-export function productDetailPath(categorySlug: string, productSlug: string): string {
-  if (categorySlug && productSlug) {
-    return `/${encodeURIComponent(categorySlug)}/${encodeURIComponent(productSlug)}`;
-  }
-  if (productSlug) {
-    return `/product/${encodeURIComponent(productSlug)}`;
-  }
-  return '/products';
 }
 
 export function categoryListingPath(slug: string): string {

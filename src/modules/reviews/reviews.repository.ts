@@ -155,6 +155,79 @@ export class ReviewsRepository extends BaseRepository {
     };
   }
 
+  /** Tenant-wide approved reviews for storefront testimonials. */
+  async findApprovedForStorefront(
+    options: {
+      page?: number;
+      limit?: number;
+      sortBy?: 'newest' | 'oldest' | 'highest' | 'lowest';
+    } = {},
+  ): Promise<{ items: ReviewRow[]; total: number }> {
+    const { page = 1, limit = 12, sortBy = 'newest' } = options;
+    const offset = (page - 1) * limit;
+
+    let query = this.db
+      .selectFrom('product_reviews as pr')
+      .innerJoin('products as p', 'p.id', 'pr.product_id')
+      .where('pr.tenant_id', '=', this.tenantId)
+      .where('p.tenant_id', '=', this.tenantId)
+      .where('pr.status', '=', 'approved')
+      .where('p.deleted_at', 'is', null)
+      .where('p.is_active', '=', true);
+
+    switch (sortBy) {
+      case 'oldest':
+        query = query.orderBy('pr.created_at', 'asc');
+        break;
+      case 'highest':
+        query = query.orderBy('pr.rating', 'desc').orderBy('pr.created_at', 'desc');
+        break;
+      case 'lowest':
+        query = query.orderBy('pr.rating', 'asc').orderBy('pr.created_at', 'desc');
+        break;
+      case 'newest':
+      default:
+        query = query.orderBy('pr.created_at', 'desc');
+    }
+
+    const countQuery = this.db
+      .selectFrom('product_reviews as pr')
+      .innerJoin('products as p', 'p.id', 'pr.product_id')
+      .select(sql<number>`count(*)::int`.as('count'))
+      .where('pr.tenant_id', '=', this.tenantId)
+      .where('p.tenant_id', '=', this.tenantId)
+      .where('pr.status', '=', 'approved')
+      .where('p.deleted_at', 'is', null)
+      .where('p.is_active', '=', true);
+
+    const [items, countResult] = await Promise.all([
+      query
+        .select([
+          'pr.id',
+          'pr.product_id',
+          'pr.user_id',
+          'pr.display_name',
+          'pr.title',
+          'pr.rating',
+          'pr.comment',
+          'pr.status',
+          'pr.verified_purchase',
+          'pr.helpful_count',
+          'pr.created_at',
+          'pr.updated_at',
+        ])
+        .limit(limit)
+        .offset(offset)
+        .execute(),
+      countQuery.executeTakeFirst(),
+    ]);
+
+    return {
+      items: items as ReviewRow[],
+      total: countResult?.count ?? 0,
+    };
+  }
+
   async findById(id: number): Promise<ReviewRow | null> {
     const result = await this.db
       .selectFrom('product_reviews')

@@ -10,6 +10,8 @@ import { AdminSettingsService } from '../admin/admin-settings.service';
 import { CampaignsService } from '../campaigns/campaigns.service';
 import { CampaignListQueryDto } from '../campaigns/dto/campaign-list-query.dto';
 import { ProductListQueryDto } from '../products/dto/product-list-query.dto';
+import { ReviewsService } from '../reviews/reviews.service';
+import { ReviewQueryDto } from '../reviews/dto/reviews.dto';
 import { ParsedQueryParam } from '@Common/decorators/parsed-query.decorator';
 import { ParsedQuery } from '@Common/query/parsed-query.types';
 
@@ -21,6 +23,7 @@ export class StorefrontController {
     private readonly navigationService: AdminNavigationService,
     private readonly settingsService: AdminSettingsService,
     private readonly campaignsService: CampaignsService,
+    private readonly reviewsService: ReviewsService,
   ) {}
 
   @Get('navigation')
@@ -80,5 +83,14 @@ export class StorefrontController {
     @GetTenant() _tenant: TenantContext,
   ) {
     return this.campaignsService.findProductsForCampaignSlug(slug, query, parsedQuery);
+  }
+
+  @Get('reviews')
+  @ApiOperation({ summary: 'Approved public reviews for storefront testimonials' })
+  async getStorefrontReviews(
+    @Query() query: ReviewQueryDto,
+    @GetTenant() _tenant: TenantContext,
+  ) {
+    return this.reviewsService.getStorefrontReviews(query);
   }
 }

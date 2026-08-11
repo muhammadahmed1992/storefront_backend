@@ -118,6 +118,24 @@ export class ReviewsService {
     return buildPaginatedResponse(mappedItems, buildPaginationMeta(page, limit, total));
   }
 
+  async getStorefrontReviews(
+    options: {
+      page?: number;
+      limit?: number;
+      sortBy?: 'newest' | 'oldest' | 'highest' | 'lowest';
+    } = {},
+  ) {
+    const { page = 1, limit = 12, sortBy = 'newest' } = options;
+    const { items, total } = await this.repository.findApprovedForStorefront({
+      page,
+      limit,
+      sortBy,
+    });
+
+    const mappedItems = items.map(mapPublicReview);
+    return buildPaginatedResponse(mappedItems, buildPaginationMeta(page, limit, total));
+  }
+
   async getProductStats(productId: number): Promise<ReviewStatsResponse> {
     await this.ensureProductReviewable(productId);
     const stats = await this.repository.getProductStats(productId);

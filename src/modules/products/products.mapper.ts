@@ -208,6 +208,10 @@ export function mapProductListItem(
     isPurchasable: availability.isPurchasable,
     primaryImageUrl: row.primary_image_url,
     primary_image_url: row.primary_image_url,
+    averageRating: Number(row.average_rating ?? 0),
+    average_rating: Number(row.average_rating ?? 0),
+    reviewCount: Number(row.review_count ?? 0),
+    review_count: Number(row.review_count ?? 0),
     variantCount: Number(row.variant_count ?? 0),
     variants: mappedVariants,
   };

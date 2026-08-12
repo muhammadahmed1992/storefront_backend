@@ -29,6 +29,26 @@ export class ProductsRepository extends BaseRepository {
     super(db);
   }
 
+  private productReviewAverageSelect() {
+    return sql<number>`(
+      SELECT COALESCE(AVG(r.rating)::numeric(3,2), 0)
+      FROM product_reviews r
+      WHERE r.product_id = p.id
+        AND r.tenant_id = ${sql.lit(this.tenantId)}
+        AND r.status = 'approved'
+    )`.as('average_rating');
+  }
+
+  private productReviewCountSelect() {
+    return sql<number>`(
+      SELECT COUNT(*)::int
+      FROM product_reviews r
+      WHERE r.product_id = p.id
+        AND r.tenant_id = ${sql.lit(this.tenantId)}
+        AND r.status = 'approved'
+    )`.as('review_count');
+  }
+
   async create(
     dto: CreateProductDto,
     resolvedVariantAttrs: Map<string, ResolvedVariantAttribute[]>,
@@ -298,6 +318,8 @@ export class ProductsRepository extends BaseRepository {
           SELECT COUNT(*)::int FROM product_variants pv
           WHERE pv.product_id = p.id AND pv.tenant_id = ${sql.lit(this.tenantId)}
         )`.as('variant_count'),
+        this.productReviewAverageSelect(),
+        this.productReviewCountSelect(),
       ])
       .limit(parsedQuery.pageSize)
       .offset(context.offset)
@@ -360,6 +382,8 @@ export class ProductsRepository extends BaseRepository {
           SELECT COUNT(*)::int FROM product_variants pv
           WHERE pv.product_id = p.id AND pv.tenant_id = ${sql.lit(this.tenantId)}
         )`.as('variant_count'),
+        this.productReviewAverageSelect(),
+        this.productReviewCountSelect(),
       ])
       .limit(parsedQuery.pageSize)
       .offset(context.offset)

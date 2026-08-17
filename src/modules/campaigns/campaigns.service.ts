@@ -380,6 +380,25 @@ export class CampaignsService extends BaseRepository {
     );
   }
 
+  async findFacetsForCampaignSlug(
+    slug: string,
+    query: ProductListQueryDto,
+    pipeParsed?: ParsedQuery,
+  ) {
+    const campaign = await this.findActiveBySlug(slug);
+    return this.productsService.findFacetsForCampaign(
+      {
+        targetType: normalizeCampaignTargetType(campaign.targetType),
+        categoryIds: campaign.categoryIds,
+        brandIds: campaign.brandIds,
+        productIds: campaign.productIds,
+        variantIds: campaign.variantIds,
+      },
+      query,
+      pipeParsed,
+    );
+  }
+
   async findActiveSlugsAffectedByProduct(params: {
     categoryId?: number | null;
     brandId?: number | null;

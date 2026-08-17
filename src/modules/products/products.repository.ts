@@ -17,6 +17,8 @@ import {
   applyProductListOrderBy,
   ProductListExecutionContext,
 } from './query/product-query.translator';
+import { excludeFacetFilters } from './query/product-list-facets.util';
+import { ProductListFacetsDto } from './dto/product-list-facets.dto';
 
 export interface ResolvedVariantAttribute {
   attributeTypeId: number;
@@ -286,6 +288,50 @@ export class ProductsRepository extends BaseRepository {
         images,
         variantAttrs,
       },
+    };
+  }
+
+  async findFacetIds(
+    context: ProductListExecutionContext,
+    campaignScope?: {
+      targetType: string;
+      categoryIds: number[];
+      brandIds: number[];
+      productIds: number[];
+      variantIds: number[];
+    },
+  ): Promise<ProductListFacetsDto> {
+    const categoryContext = excludeFacetFilters(context, ['categoryId']);
+    let categoryQuery = applyProductListFilters(this.buildListBaseQuery(), categoryContext);
+    if (campaignScope) {
+      categoryQuery = this.applyCampaignScope(categoryQuery, campaignScope);
+    }
+
+    const categoryRows = await categoryQuery
+      .select('p.category_id')
+      .distinct()
+      .where('p.category_id', 'is not', null)
+      .execute();
+
+    const brandContext = excludeFacetFilters(context, ['brandId']);
+    let brandQuery = applyProductListFilters(this.buildListBaseQuery(), brandContext);
+    if (campaignScope) {
+      brandQuery = this.applyCampaignScope(brandQuery, campaignScope);
+    }
+
+    const brandRows = await brandQuery
+      .select('p.brand_id')
+      .distinct()
+      .where('p.brand_id', 'is not', null)
+      .execute();
+
+    return {
+      categoryIds: categoryRows
+        .map((row) => row.category_id)
+        .filter((id): id is number => id != null),
+      brandIds: brandRows
+        .map((row) => row.brand_id)
+        .filter((id): id is number => id != null),
     };
   }
 

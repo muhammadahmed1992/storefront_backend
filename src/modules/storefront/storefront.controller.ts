@@ -71,6 +71,24 @@ export class StorefrontController {
     return this.campaignsService.findActiveBySlug(slug);
   }
 
+  @Get('campaigns/:slug/products/facets')
+  @UseGuards(FeatureGuard)
+  @RequireFeature('campaigns')
+  @ApiOperation({
+    summary: 'Distinct category and brand IDs for campaign products matching filters',
+  })
+  @ApiParam({ name: 'slug', type: String })
+  async getCampaignProductFacets(
+    @Param('slug') slug: string,
+    @Query() query: ProductListQueryDto,
+    @ParsedQueryParam() parsedQuery: ParsedQuery,
+    @GetTenant() _tenant: TenantContext,
+  ) {
+    return {
+      data: await this.campaignsService.findFacetsForCampaignSlug(slug, query, parsedQuery),
+    };
+  }
+
   @Get('campaigns/:slug/products')
   @UseGuards(FeatureGuard)
   @RequireFeature('campaigns')

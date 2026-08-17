@@ -7,6 +7,7 @@ import { ParsedQuery } from '@Common/query/parsed-query.types';
 import { resolveProductListQuery } from './query/product-list-query.resolver';
 import { ProductListExecutionContext } from './query/product-query.translator';
 import { buildPaginatedResponse } from '@Common/query/query-response.util';
+import { ProductListFacetsDto } from './dto/product-list-facets.dto';
 import { CreateVariantDto } from './dto/create-variant.dto';
 import { VariantAttributeDto } from './dto/variant-attribute.dto';
 import { AttributeValueResolverService } from './services/attribute-value-resolver.service';
@@ -254,15 +255,45 @@ export class ProductsService {
     return enrichProductCategoryTaxonomy(this.categoriesService, mapped);
   }
 
-  async findAll(query: ProductListQueryDto, pipeParsed?: ParsedQuery) {
+  private buildListExecutionContext(
+    query: ProductListQueryDto,
+    pipeParsed?: ParsedQuery,
+  ): ProductListExecutionContext {
     const resolved = resolveProductListQuery(query, pipeParsed);
-    const context: ProductListExecutionContext = {
+    return {
       ...resolved,
       runtime: {
         tenantId: this.tenantId,
         discountsEnabled: this.discountsEnabled,
       },
     };
+  }
+
+  async findFacets(
+    query: ProductListQueryDto,
+    pipeParsed?: ParsedQuery,
+  ): Promise<ProductListFacetsDto> {
+    const context = this.buildListExecutionContext(query, pipeParsed);
+    return this.repository.findFacetIds(context);
+  }
+
+  async findFacetsForCampaign(
+    scope: {
+      targetType: string;
+      categoryIds: number[];
+      brandIds: number[];
+      productIds: number[];
+      variantIds: number[];
+    },
+    query: ProductListQueryDto,
+    pipeParsed?: ParsedQuery,
+  ): Promise<ProductListFacetsDto> {
+    const context = this.buildListExecutionContext({ ...query, purchasable: true }, pipeParsed);
+    return this.repository.findFacetIds(context, scope);
+  }
+
+  async findAll(query: ProductListQueryDto, pipeParsed?: ParsedQuery) {
+    const context = this.buildListExecutionContext(query, pipeParsed);
     const { rows, variants, pagination } = await this.repository.search(context);
     const data = rows.map((row) => {
       const productVariants = variants.filter((v) => v.product_id === row.id);
@@ -284,14 +315,7 @@ export class ProductsService {
     query: ProductListQueryDto,
     pipeParsed?: ParsedQuery,
   ) {
-    const resolved = resolveProductListQuery({ ...query, purchasable: true }, pipeParsed);
-    const context: ProductListExecutionContext = {
-      ...resolved,
-      runtime: {
-        tenantId: this.tenantId,
-        discountsEnabled: this.discountsEnabled,
-      },
-    };
+    const context = this.buildListExecutionContext({ ...query, purchasable: true }, pipeParsed);
     const { rows, variants, pagination } = await this.repository.searchForCampaign(
       context,
       scope,

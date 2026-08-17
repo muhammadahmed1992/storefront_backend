@@ -45,6 +45,18 @@ export class ProductsController {
     return this.productsService.findAll(query, parsedQuery);
   }
 
+  @Get('facets')
+  @ApiOperation({
+    summary: 'Distinct category and brand IDs for the current product filter set',
+  })
+  async findFacets(
+    @Query() query: ProductListQueryDto,
+    @ParsedQueryParam() parsedQuery: ParsedQuery,
+    @GetTenant() _tenant: TenantContext,
+  ) {
+    return { data: await this.productsService.findFacets(query, parsedQuery) };
+  }
+
   @Post('bulk')
   @TenantAdminAuth()
   @ApiOperation({ summary: 'Bulk create products' })

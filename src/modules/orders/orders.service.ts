@@ -323,6 +323,22 @@ export class OrdersService extends BaseRepository {
     };
   }
 
+  async findByOrderNumberForUser(orderNumber: string, userId: number) {
+    const row = await this.db
+      .selectFrom('orders')
+      .select(['id'])
+      .where('tenant_id', '=', this.tenantId)
+      .where('user_id', '=', userId)
+      .where('order_number', '=', orderNumber)
+      .executeTakeFirst();
+
+    if (!row) {
+      throw new NotFoundException(`Order ${orderNumber} not found`);
+    }
+
+    return this.findById(row.id);
+  }
+
   async updateStatus(id: number, statusId: number) {
     let statusTransition: {
       previousStatus: string | null;

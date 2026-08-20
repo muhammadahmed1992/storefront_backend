@@ -39,6 +39,17 @@ export class OrdersController {
     return this.ordersService.create(dto, req.user.id);
   }
 
+  @Get('mine/:orderNumber')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get the authenticated customer order by order number' })
+  async findMine(
+    @Request() req: { user: { id: number } },
+    @Param('orderNumber') orderNumber: string,
+  ) {
+    return this.ordersService.findByOrderNumberForUser(orderNumber, req.user.id);
+  }
+
   @Get()
   @TenantAdminAuth()
   @ApiOperation({ summary: 'List tenant orders (admin)' })

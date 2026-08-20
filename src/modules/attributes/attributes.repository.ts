@@ -49,7 +49,11 @@ export class AttributesRepository extends BaseRepository {
 
     if (categoryId !== undefined) {
       query = query.where((eb) =>
-        eb.or([eb('category_id', '=', categoryId), eb('category_id', 'is', null)]),
+        eb.or([
+          eb('category_id', '=', categoryId),
+          eb('category_id', 'is', null),
+          eb('category_id', '=', 0),
+        ]),
       );
     }
 

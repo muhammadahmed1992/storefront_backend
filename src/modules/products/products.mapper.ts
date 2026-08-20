@@ -2,10 +2,8 @@ import { computeFinalPrice } from './utils/pricing.util';
 import { buildVariantDisplayName } from './utils/variant-display-name.helper';
 import { getCatalogLifecycleStatus } from '@Common/utils/catalog-lifecycle';
 import { computeProductAvailability } from '@Common/utils/product-availability';
-import {
-  attributesExcludingIngredients,
-  extractIngredientsFromAttributes,
-} from './utils/ingredients-attribute.util';
+import { extractIngredientsFromAttributes } from './utils/ingredients-attribute.util';
+import { shouldExcludeFromSpecifications } from './constants/reserved-attribute-names';
 
 export interface ProductDisplayFlags {
   showMrp: boolean;
@@ -65,6 +63,10 @@ export function mapVariantRow(
   };
 }
 
+/**
+ * Maps a product attribute row from DB.
+ * Does NOT filter - filtering happens at the mapper level.
+ */
 function mapProductAttributeRow(row: any) {
   const value =
     row.attribute_value ??
@@ -100,9 +102,30 @@ export function mapProductDetail(
   const status = getCatalogLifecycleStatus(product.is_active, product.deleted_at ?? null);
   const availability = computeProductAvailability(product, variants);
 
+  // Map all attributes from DB
   const mappedAttributes = (extras.productAttributes ?? []).map(mapProductAttributeRow);
-  const publicAttributes = attributesExcludingIngredients(mappedAttributes);
+  
+  // Extract ingredients first (from special "Ingredients" attribute)
   const ingredients = extractIngredientsFromAttributes(mappedAttributes);
+  
+  // Filter to customer-facing specifications only:
+  // - Exclude "Ingredients" (shown separately)
+  // - Exclude SEO attributes (seo_meta_title, seo_keywords, etc.)
+  // - Exclude Tags (internal categorization)
+  // - Exclude reserved/pricing attributes
+  const publicAttributes = mappedAttributes.filter((attr: any) => {
+    const name = attr.attributeTypeName;
+    if (!name) return false;
+    
+    // Check if it's the special Ingredients attribute
+    const isIngredient = name.toLowerCase() === 'ingredients';
+    if (isIngredient) return false;
+    
+    // Check if it's an internal/SEO attribute
+    if (shouldExcludeFromSpecifications(name)) return false;
+    
+    return true;
+  });
 
   return {
     id: product.id,
@@ -132,6 +155,9 @@ export function mapProductDetail(
     createdAt: product.created_at,
     created_at: product.created_at,
     attributes: publicAttributes,
+    /** Full product attribute set for admin editing (includes SEO, ingredients, tags, etc.). */
+    allAttributes: mappedAttributes,
+    all_attributes: mappedAttributes,
     images: (extras.images ?? []).map((img: any) => ({
       imageUrl: img.image_url,
       image_url: img.image_url,

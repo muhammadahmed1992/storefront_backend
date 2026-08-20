@@ -43,6 +43,10 @@ const devControllers =
             connectionTimeoutMillis: 2000,
           });
 
+          pool.on('error', (error) => {
+            console.error('Unexpected PostgreSQL pool error', error);
+          });
+
           // Initialize and return Kysely wrapper instance
           return new Kysely<DB>({
             dialect: new PostgresDialect({ pool }),

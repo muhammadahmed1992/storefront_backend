@@ -20,6 +20,7 @@ import { StorefrontHtmlCacheModule } from './modules/storefront-html/storefront-
 import { OrdersModule } from './modules/orders/orders.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { WishlistModule } from './modules/wishlist/wishlist.module';
+import { CartModule } from './modules/cart/cart.module';
 import { CommonModule } from './common/common.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { MailModule } from './modules/mail/mail.module';
@@ -65,6 +66,7 @@ import { buildLoggerParams } from './config/logging.config';
     OrdersModule,
     ReviewsModule,
     WishlistModule,
+    CartModule,
     MailModule,
     NotificationsModule,
     DevModule,

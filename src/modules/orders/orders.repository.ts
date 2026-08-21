@@ -30,6 +30,59 @@ export class OrdersRepository extends BaseRepository {
     super(db);
   }
 
+  async searchForUser(userId: number, page: number, pageSize: number) {
+    const offset = (page - 1) * pageSize;
+
+    const base = this.db
+      .selectFrom('orders as o')
+      .leftJoin('order_status as os', 'os.id', 'o.status_id')
+      .where('o.tenant_id', '=', this.tenantId)
+      .where('o.user_id', '=', userId);
+
+    const countRow = await base
+      .select((eb) => eb.fn.count<number>('o.id').as('total'))
+      .executeTakeFirst();
+    const total = Number(countRow?.total ?? 0);
+
+    const rows = await base
+      .select([
+        'o.id',
+        'o.order_number',
+        'o.total_amount',
+        'o.currency_code',
+        'o.created_at',
+        'os.status as status_label',
+      ])
+      .orderBy('o.created_at', 'desc')
+      .limit(pageSize)
+      .offset(offset)
+      .execute();
+
+    const orderIds = rows.map((row) => row.id);
+    const countMap = new Map<number, number>();
+
+    if (orderIds.length > 0) {
+      const counts = await this.db
+        .selectFrom('order_items')
+        .select(['order_id', sql<number>`COALESCE(SUM(quantity), 0)`.as('item_count')])
+        .where('order_id', 'in', orderIds)
+        .groupBy('order_id')
+        .execute();
+
+      for (const entry of counts) {
+        countMap.set(entry.order_id, Number(entry.item_count ?? 0));
+      }
+    }
+
+    return {
+      rows: rows.map((row) => ({
+        ...row,
+        item_count: countMap.get(row.id) ?? 0,
+      })),
+      pagination: buildPaginationMeta(page, pageSize, total),
+    };
+  }
+
   async search(context: OrderListQueryContext) {
     const { parsedQuery } = context;
 

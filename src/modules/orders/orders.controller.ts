@@ -39,11 +39,27 @@ export class OrdersController {
     return this.ordersService.create(dto, req.user.id);
   }
 
+  @Get('mine')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List the authenticated customer orders' })
+  async listMine(
+    @Request() req: { user: { id: number } },
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return this.ordersService.findAllForUser(
+      req.user.id,
+      Number(page) || 1,
+      Number(pageSize) || 20,
+    );
+  }
+
   @Get('mine/:orderNumber')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get the authenticated customer order by order number' })
-  async findMine(
+  async findMineByNumber(
     @Request() req: { user: { id: number } },
     @Param('orderNumber') orderNumber: string,
   ) {

@@ -339,6 +339,33 @@ export class OrdersService extends BaseRepository {
     return this.findById(row.id);
   }
 
+  async findAllForUser(userId: number, page = 1, pageSize = 20) {
+    const safePage = Math.max(1, page);
+    const safePageSize = Math.min(Math.max(1, pageSize), 50);
+    const { rows, pagination } = await this.repository.searchForUser(
+      userId,
+      safePage,
+      safePageSize,
+    );
+
+    const data = rows.map((row) => ({
+      id: row.id,
+      orderNumber: row.order_number,
+      order_number: row.order_number,
+      totalAmount: Number(row.total_amount),
+      total_amount: Number(row.total_amount),
+      currencyCode: row.currency_code,
+      currency_code: row.currency_code,
+      status: row.status_label,
+      createdAt: row.created_at,
+      created_at: row.created_at,
+      itemCount: Number(row.item_count ?? 0),
+      item_count: Number(row.item_count ?? 0),
+    }));
+
+    return buildPaginatedResponse(data, pagination);
+  }
+
   async updateStatus(id: number, statusId: number) {
     let statusTransition: {
       previousStatus: string | null;

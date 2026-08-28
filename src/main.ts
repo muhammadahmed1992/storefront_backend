@@ -82,63 +82,65 @@ async function bootstrap() {
       ],
     });
 
-    const config = new DocumentBuilder()
-      .setTitle('ISR Multi-Tenant Ecommerce API')
-      .setDescription(
-        'Production-grade API for ISR-based multi-tenant ecommerce marketplace with zero-trust checkout',
-      )
-      .setVersion('1.0')
-      .setContact(
-        'API Support',
-        'https://github.com/your-org/storefront',
-        'support@example.com',
-      )
-      .setLicense('MIT', 'https://opensource.org/licenses/MIT')
-      .addServer('http://localhost:3000', 'Development Server')
-      .addServer('https://api.example.com', 'Production Server')
-      .addBearerAuth(
-        {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'JWT',
-          name: 'JWT',
-          description: 'Enter JWT token',
-          in: 'header',
-        },
-        'JWT-auth',
-      )
-      .addApiKey(
-        {
-          type: 'apiKey',
-          name: 'X-Tenant-ID',
-          in: 'header',
-          description: 'Tenant identifier for multi-tenant isolation',
-        },
-        'tenant-header',
-      )
-      .addTag('Auth', 'Authentication and authorization endpoints')
-      .addTag('Products', 'Product catalog management')
-      .addTag('Orders', 'Order processing and management')
-      .addTag('Users', 'User profile management')
-      .addTag('Health', 'System health and monitoring')
-      .build();
+    if (process.env.NODE_ENV !== 'production') {
+      const config = new DocumentBuilder()
+        .setTitle('ISR Multi-Tenant Ecommerce API')
+        .setDescription(
+          'Production-grade API for ISR-based multi-tenant ecommerce marketplace with zero-trust checkout',
+        )
+        .setVersion('1.0')
+        .setContact(
+          'API Support',
+          'https://github.com/your-org/storefront',
+          'support@example.com',
+        )
+        .setLicense('MIT', 'https://opensource.org/licenses/MIT')
+        .addServer('http://localhost:3000', 'Development Server')
+        .addServer('https://api.example.com', 'Production Server')
+        .addBearerAuth(
+          {
+            type: 'http',
+            scheme: 'bearer',
+            bearerFormat: 'JWT',
+            name: 'JWT',
+            description: 'Enter JWT token',
+            in: 'header',
+          },
+          'JWT-auth',
+        )
+        .addApiKey(
+          {
+            type: 'apiKey',
+            name: 'X-Tenant-ID',
+            in: 'header',
+            description: 'Tenant identifier for multi-tenant isolation',
+          },
+          'tenant-header',
+        )
+        .addTag('Auth', 'Authentication and authorization endpoints')
+        .addTag('Products', 'Product catalog management')
+        .addTag('Orders', 'Order processing and management')
+        .addTag('Users', 'User profile management')
+        .addTag('Health', 'System health and monitoring')
+        .build();
 
-    const document = SwaggerModule.createDocument(app, config);
-    SwaggerModule.setup('docs', app, document, {
-      customSiteTitle: 'Storefront API Documentation',
-      customfavIcon: 'https://nestjs.com/img/logo-small.svg',
-      customCss: '.swagger-ui .topbar { display: none }',
-      swaggerOptions: {
-        persistAuthorization: true,
-        docExpansion: 'none',
-        filter: true,
-        showRequestDuration: true,
-        syntaxHighlight: {
-          activate: true,
-          theme: 'monokai',
+      const document = SwaggerModule.createDocument(app, config);
+      SwaggerModule.setup('docs', app, document, {
+        customSiteTitle: 'Storefront API Documentation',
+        customfavIcon: 'https://nestjs.com/img/logo-small.svg',
+        customCss: '.swagger-ui .topbar { display: none }',
+        swaggerOptions: {
+          persistAuthorization: true,
+          docExpansion: 'none',
+          filter: true,
+          showRequestDuration: true,
+          syntaxHighlight: {
+            activate: true,
+            theme: 'monokai',
+          },
         },
-      },
-    });
+      });
+    }
 
     app.useGlobalInterceptors(new TransformInterceptor());
     app.useGlobalFilters(new HttpExceptionFilter());

@@ -8,6 +8,8 @@ import { TenantDomainCacheService } from './tenant-context/tenant-domain-cache.s
 import { DB } from './database.types'; // 1. Ensure DB type is imported here
 import { TenantTestController } from './tenant-test.controller';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import type { JwtSignOptions } from '@nestjs/jwt';
+import { resolveJwtExpiresIn } from '@Config/jwt.config';
 
 const devControllers =
   process.env.NODE_ENV !== 'production' ? [TenantTestController] : [];
@@ -20,7 +22,9 @@ const devControllers =
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         secret: configService.get<string>('JWT_SECRET'),
-        signOptions: { expiresIn: '1d' },
+        signOptions: {
+          expiresIn: resolveJwtExpiresIn(configService) as JwtSignOptions['expiresIn'],
+        },
       }),
     }),
   ],

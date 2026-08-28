@@ -32,12 +32,12 @@ import { LoginResponseDto, AuthUserDto } from './dto/auth-user.dto';
 import { GetTenant, GetUser } from '@Decorators/context.decorator';
 import { TenantContext, UserContext } from '@Common/interfaces/request-context.interface';
 import { JwtAuthGuard } from '@Common/guards/jwt-auth.guard';
+import { ConfigService } from '@nestjs/config';
+import { resolveJwtCookieMaxAgeMs } from '@Config/jwt.config';
 
-const AUTH_COOKIE_OPTIONS = {
+const AUTH_COOKIE_BASE_OPTIONS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
   sameSite: 'lax' as const,
-  maxAge: 24 * 60 * 60 * 1000,
   path: '/',
 };
 
@@ -54,7 +54,16 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly authTokensService: AuthTokensService,
+    private readonly configService: ConfigService,
   ) {}
+
+  private authCookieOptions() {
+    return {
+      ...AUTH_COOKIE_BASE_OPTIONS,
+      secure: this.configService.get<string>('NODE_ENV') === 'production',
+      maxAge: resolveJwtCookieMaxAgeMs(this.configService),
+    };
+  }
 
   @Post('register')
   @ApiOperation({ summary: 'Register new customer account' })
@@ -86,7 +95,7 @@ export class AuthController {
       tenant?.id ?? null,
     );
 
-    response.cookie('auth_token', token, AUTH_COOKIE_OPTIONS);
+    response.cookie('auth_token', token, this.authCookieOptions());
 
     return {
       message: 'Authentication successful.',
@@ -109,7 +118,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'User logout' })
   logout(@Res({ passthrough: true }) response: Response) {
-    response.clearCookie('auth_token', AUTH_COOKIE_OPTIONS);
+    response.clearCookie('auth_token', this.authCookieOptions());
     return { message: 'Logged out successfully.' };
   }
 

@@ -14,6 +14,8 @@ type RequestWithContext = Request & {
   user?: { id?: number };
 };
 
+export const UNEXPECTED_ERROR_MESSAGE = 'An unexpected error occurred.';
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
@@ -24,7 +26,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<RequestWithContext>();
 
     let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
-    let userMessage = 'An unexpected error occurred.';
+    let userMessage = UNEXPECTED_ERROR_MESSAGE;
     let validationDetails: unknown = null;
 
     if (exception instanceof AppException) {
@@ -46,9 +48,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
           userMessage = msg;
         }
       }
-    } else if (exception instanceof Error) {
-      userMessage = exception.message;
     }
+
+    const internalMessage =
+      exception instanceof Error ? exception.message : String(exception);
 
     const { method, url, ip } = request;
     const tenantId = request.tenant?.id ?? null;
@@ -61,7 +64,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       tenantId,
       userId,
       ip,
-      message: userMessage,
+      message: statusCode >= 500 ? internalMessage : userMessage,
     };
 
     if (statusCode >= 500) {
